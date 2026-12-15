@@ -2798,9 +2798,10 @@ async fn check_update(shared: State<'_, Shared>) -> Result<UpdateInfo, String> {
     };
     let current = env!("CARGO_PKG_VERSION").to_string();
     tauri::async_runtime::spawn_blocking(move || {
-        // 自定义源优先；没填就用内置 GitHub 源，失败再退到 Release API。
+        // 先走 Release API（api.github.com 在国内通常可直连，且能拿到资产直链与 digest），
+        // 不可用时退回 releases/latest/download/latest.json。自定义源优先。
         let sources: Vec<&str> = if custom.is_empty() {
-            vec![BUILTIN_UPDATE_URL, BUILTIN_RELEASE_API]
+            vec![BUILTIN_RELEASE_API, BUILTIN_UPDATE_URL]
         } else {
             vec![custom.as_str()]
         };

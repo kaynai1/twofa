@@ -1,5 +1,14 @@
 # 更新日志
 
+## 0.1.1 — 2026-12-15
+
+- **内置 GitHub 更新源**：更新检查默认走 `https://api.github.com/repos/kaynai1/twofa/releases/latest`，失败时退回 `releases/latest/download/latest.json`；「关于 → 检查更新」里的更新源地址留空即用内置源，填写则覆盖。
+- **启动自动检查更新**：解锁进入主界面约 2.6 秒后检查一次，发现新版本弹窗提示「下载并安装 / 以后再说 / 跳过这个版本」；跳过的版本记在本地，不再重复弹。
+- **更新下载**：优先直连 `github.com` 资产地址；失败自动改走 `api.github.com` 资产接口（`Accept: application/octet-stream`），下载后校验 SHA256，不匹配则删除文件并报错。
+- **界面**：智能分组从侧栏移到验证码页工具栏下方的横向筛选胶囊（全部 / 最近未使用 / Steam 账户 / 需轮换密钥 / 带加密备忘 / 自定义 / ＋），空库也显示；侧栏顺序调整为 验证码 → 验证库 → 备份与恢复 / 安全 / 关于 → 备份状态；修复 `index.html` 里重复三份 `#smart-groups` 与侧栏顶部裁切。
+- 版本号 0.1.0 → 0.1.1；新增 `.gitignore`、`scripts/push_via_api.py`（github.com 被阻断时用 Git Data API 推送）。
+- 新增单测 `extras::tests::parses_github_release_and_custom_update_source`；实测 GitHub Release API 检查更新、资产接口下载 5.1 MB 安装包并通过 SHA256 校验（约 2 分钟）。
+
 ## 未发布 — 2026-12-15 大批量增强
 
 ### 本批次追加：重试队列 / 定时快照 / 多帧二维码 / 诱饵保险库 / CDP 回归

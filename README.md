@@ -3,6 +3,13 @@
 一个纯本地运行的 2FA 两步验证器（类似腾讯验证器 / Google Authenticator），Windows 桌面端。
 所有密钥用主密码加密后只保存在本机；每次改动都会实时写入加密备份，换电脑也能从备份文件恢复。
 
+## 下载
+
+- 最新版本：[github.com/kaynai1/twofa/releases/latest](https://github.com/kaynai1/twofa/releases/latest)
+- 安装包：`TwoFA_<版本>_x64-setup.exe`（Windows 10/11 x64，需要 WebView2）
+- 便携包：`TwoFA-portable-<版本>.zip`
+- 安装后启动时会自动检查更新并弹窗提示；下载的安装包会校验 SHA256
+
 ## 功能
 
 ### 验证码与账户管理
@@ -76,7 +83,8 @@
 - **多帧动态二维码**：加密分享 / 聚合迁移二维码内容超过 600 字符时自动拆分为 `twofa-qr:v1:<id>:<index>:<total>:<chunk>` 多帧轮播，摄像头扫码端显示「已收集 i / n 帧」，集齐后自动拼接导入
 - **界面增强**：二维码保存 PNG（白底黑码 + 静区）、A4 二维码迁移单打印 / 另存 PDF；命令面板、右键菜单、智能分组、撤销提示、列表密度、重置窗口位置、清理临时文件
 - **便携模式**：`--portable` 或 `--data-dir=<目录>`
-- **Steam 登录添加的联网边界**：唯一会主动联网的功能是「Steam 登录添加」与手动「检查更新」/「时间偏差」；Steam 登录只连接 Steam 官方接口，验证码与密钥不会发送给任何第三方，生成的 `shared_secret` 只加密保存在本机保险库与备份中
+- **Steam 登录添加的联网边界**：会主动联网的功能只有「Steam 登录添加 / Steam 账号工具」「启动与手动检查更新」「时间偏差」「WebDAV / S3 备份」；Steam 登录只连接 Steam 官方接口，验证码与密钥不会发送给任何第三方，生成的 `shared_secret` 只加密保存在本机保险库与备份中
+- **内置自动更新**：默认从 GitHub（`kaynai1/twofa`）Releases 检查新版本，启动后弹窗提示下载安装（可跳过该版本）；更新包下载后校验 SHA256；`github.com` 直连不通时自动改走 `api.github.com` 资产接口；「关于 → 检查更新」可手动检查或自填更新源覆盖
 
 ### 桌面集成与界面
 
@@ -102,7 +110,7 @@
 
 ## 安装
 
-运行安装包：
+从 [Releases](https://github.com/kaynai1/twofa/releases/latest) 下载 `TwoFA_0.1.1_x64-setup.exe` 并运行；或使用本地构建产物：
 
 ```
 src-tauri\target\release\bundle\nsis\TwoFA_0.1.1_x64-setup.exe
@@ -201,6 +209,30 @@ node scripts\shot.mjs
 ```
 
 测试会创建临时保险库（主密码 `test-pass-1234`，数据目录 `D:\twofa\.test-appdata`），验证完成后可删除 `.test-appdata`、`.test-extra` 以免占用真实数据。
+
+## 发布新版本
+
+1. 修改 `src-tauri/Cargo.toml` 与 `src-tauri/tauri.conf.json` 的 `version`，并在 `CHANGELOG.md` 记录。
+2. `scripts\build.bat build` 构建，再运行 `powershell -ExecutionPolicy Bypass -File scripts\release.ps1 -SkipBuild` 生成 `dist\SHA256SUMS.txt`、`dist\release.json`、`dist\TwoFA-portable-<版本>.zip`。
+3. 提交并推送代码。若 `github.com:443` 被阻断，用 Git Data API 推送：
+
+```
+py -3 scripts\push_via_api.py --branch main
+```
+
+4. 在 GitHub 创建 Release（tag `v<版本>`）并上传安装包、便携包和 `latest.json`。`latest.json` 格式：
+
+```json
+{
+  "version": "0.1.1",
+  "url": "https://github.com/kaynai1/twofa/releases/download/v0.1.1/TwoFA_0.1.1_x64-setup.exe",
+  "sha256": "<安装包 SHA256>",
+  "notes": "更新说明",
+  "page": "https://github.com/kaynai1/twofa/releases/tag/v0.1.1"
+}
+```
+
+客户端更新检查优先用 GitHub Release API（自动取资产直链与 `digest`），因此即使不传 `latest.json` 也能工作；`latest.json` 是兜底源。
 
 ## 文档
 
