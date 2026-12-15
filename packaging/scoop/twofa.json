@@ -6,7 +6,7 @@
   "architecture": {
     "64bit": {
       "url": "https://github.com/kaynai1/twofa/releases/download/v0.1.3/TwoFA_0.1.3_x64-setup.exe#/dl.7z",
-      "hash": "REPLACE_WITH_SHA256",
+      "hash": "5d719a94fb44f33d365740ae1c7be3280c3936351b7e1a34dc987e04f0b1b9dc",
       "installer": {
         "script": [
           "Expand-7zipArchive \"$dir\\dl.7z\" \"$dir\"",
