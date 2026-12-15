@@ -45,6 +45,11 @@ if (-not (Test-Path $exe)) { Write-Error "找不到 release 可执行文件：$e
 
 $dist = Join-Path $root 'dist'
 if (-not (Test-Path $dist)) { New-Item -ItemType Directory -Force -Path $dist | Out-Null }
+# 把安装包复制到 dist，便于与便携包、SHA256SUMS、latest.json 一起上传或分发
+$distInstaller = Join-Path $dist (Split-Path -Leaf $installer)
+if ($distInstaller -ne $installer) {
+  Copy-Item -Path $installer -Destination $distInstaller -Force
+}
 
 $files = @($installer, $exe)
 if (Test-Path (Join-Path $root 'uninstall.exe')) { $files += (Join-Path $root 'uninstall.exe') }

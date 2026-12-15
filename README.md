@@ -5,6 +5,7 @@
 
 ## 下载
 
+- 官网：<https://kaynai1.github.io/twofa/>（[下载页](https://kaynai1.github.io/twofa/download/)）
 - 最新版本：[github.com/kaynai1/twofa/releases/latest](https://github.com/kaynai1/twofa/releases/latest)
 - 安装包：`TwoFA_<版本>_x64-setup.exe`（Windows 10/11 x64，需要 WebView2）
 - 便携包：`TwoFA-portable-<版本>.zip`
@@ -110,10 +111,10 @@
 
 ## 安装
 
-从 [Releases](https://github.com/kaynai1/twofa/releases/latest) 下载 `TwoFA_0.1.1_x64-setup.exe` 并运行；或使用本地构建产物：
+从 [Releases](https://github.com/kaynai1/twofa/releases/latest) 下载 `TwoFA_0.1.2_x64-setup.exe` 并运行；或使用本地构建产物：
 
 ```
-src-tauri\target\release\bundle\nsis\TwoFA_0.1.1_x64-setup.exe
+src-tauri\target\release\bundle\nsis\TwoFA_0.1.2_x64-setup.exe
 ```
 
 按提示安装（当前用户，无需管理员）。首次启动会要求创建主密码，可填写主密码提示语并选择额外备份目录。
@@ -169,7 +170,7 @@ scripts\build.bat build
 产物：
 
 - 可执行文件：`src-tauri\target\release\twofa.exe`
-- 安装包：`src-tauri\target\release\bundle\nsis\TwoFA_0.1.1_x64-setup.exe`
+- 安装包：`src-tauri\target\release\bundle\nsis\TwoFA_0.1.2_x64-setup.exe`
 
 开发运行：
 
@@ -179,7 +180,7 @@ scripts\build.bat dev
 
 ## 测试
 
-后端单元测试（TOTP / HOTP / Steam 标准向量与 Steam 密钥编码一致性、加密往返与篡改检测、备份轮转、otpauth 解析、批量与迁移解析、多保险库 / 恢复密钥 / 回收站 / 备份回退、Shamir 分片 / Base32 / 随机生成器 / API 令牌作用域 / WebDAV 文件名与目录解析 / 局域网 TLS 证书生成与握手 / 局域网 Cookie 会话注册与踢出 / 配对桌面确认状态流转 / Steam 登录链接提取 / 跨保险库移动账户 / S3 SigV4 辅助函数与列表解析 / 剪贴板匹配清空判定 / 远端旧快照保留规划 / 表单动态码预览（TOTP / HOTP / Steam）/ LastPass / 1Password / Bitwarden CSV 与多行 CSV 解析 / 远端自动备份退避 / 定时快照判定 / 诱饵保险库切换与隔离 / 畸形加密输入模糊测试等 39 项）：
+后端单元测试（TOTP / HOTP / Steam 标准向量与 Steam 密钥编码一致性、加密往返与篡改检测、备份轮转、otpauth 解析、批量与迁移解析、多保险库 / 恢复密钥 / 回收站 / 备份回退、Shamir 分片 / Base32 / 随机生成器 / API 令牌作用域 / WebDAV 文件名与目录解析 / 局域网 TLS 证书生成与握手 / 局域网 Cookie 会话注册与踢出 / 配对桌面确认状态流转 / Steam 登录链接提取 / 跨保险库移动账户 / S3 SigV4 辅助函数与列表解析 / 剪贴板匹配清空判定 / 远端旧快照保留规划 / 表单动态码预览（TOTP / HOTP / Steam）/ LastPass / 1Password / Bitwarden CSV 与多行 CSV 解析 / 远端自动备份退避 / 定时快照判定 / 诱饵保险库切换与隔离 / 畸形加密输入模糊测试 / Windows 代理地址解析等 41 项）：
 
 ```
 scripts\cargo.bat test
@@ -227,11 +228,11 @@ py -3 scripts\push_via_api.py --tag v0.1.2
 
 ```json
 {
-  "version": "0.1.1",
-  "url": "https://github.com/kaynai1/twofa/releases/download/v0.1.1/TwoFA_0.1.1_x64-setup.exe",
+  "version": "0.1.2",
+  "url": "https://github.com/kaynai1/twofa/releases/download/v0.1.2/TwoFA_0.1.2_x64-setup.exe",
   "sha256": "<安装包 SHA256>",
   "notes": "更新说明",
-  "page": "https://github.com/kaynai1/twofa/releases/tag/v0.1.1"
+  "page": "https://github.com/kaynai1/twofa/releases/tag/v0.1.2"
 }
 ```
 
@@ -244,7 +245,7 @@ py -3 scripts\push_via_api.py --tag v0.1.2
 - 密钥文件第二因素设计评估：[docs/keyfile-design.md](docs/keyfile-design.md)
 - 发布与人工验收清单：[docs/release-checklist.md](docs/release-checklist.md)
 - 更新日志：[CHANGELOG.md](CHANGELOG.md)
-- 下载页模板：[docs/index.html](docs/index.html)
+- 官网源码：[docs/index.html](docs/index.html)（首页）、[docs/download/index.html](docs/download/index.html)（下载页）、[docs/site.css](docs/site.css)；线上 <https://kaynai1.github.io/twofa/>
 
 ## 已知限制
 
