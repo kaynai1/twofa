@@ -1,0 +1,121 @@
+name: Release
+
+# 推送 v* 标签时自动构建 Windows 安装包并创建 GitHub Release。
+# 发布步骤：改版本号（Cargo.toml / tauri.conf.json）并提交 → 推送代码 → 打标签并推送：
+#   git tag v0.1.2
+#   py -3 scripts\push_via_api.py --tag v0.1.2
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Install Tauri CLI
+        run: npm install -g @tauri-apps/cli@^2
+
+      - name: Check tag matches version
+        shell: pwsh
+        run: |
+          $conf = Get-Content -Raw -Encoding UTF8 src-tauri/tauri.conf.json | ConvertFrom-Json
+          $version = [string]$conf.version
+          $tag = "${{ github.ref_name }}"
+          if ($tag -ne "v$version") {
+            throw "标签 $tag 与 tauri.conf.json 版本 $version 不一致：请先把版本号改成 $version 并提交，再重新打标签"
+          }
+          $cargo = Select-String -Path src-tauri/Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1
+          if ($cargo -and $cargo.Matches[0].Groups[1].Value -ne $version) {
+            throw "Cargo.toml 版本 $($cargo.Matches[0].Groups[1].Value) 与 tauri.conf.json 版本 $version 不一致"
+          }
+          "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Rust unit tests
+        working-directory: src-tauri
+        run: cargo test --locked
+
+      - name: Frontend syntax check
+        shell: bash
+        run: |
+          node --check ui/app.js
+          node --check browser-extension/popup.js
+          node --check browser-extension/options.js
+
+      - name: Build installer
+        run: tauri build --bundles nsis
+
+      - name: Package release files
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/release.ps1 -SkipBuild
+
+      - name: Write latest.json and release notes
+        shell: pwsh
+        run: |
+          $version = $env:VERSION
+          $tag = "${{ github.ref_name }}"
+          $repo = "${{ github.repository }}"
+          $installer = "TwoFA_${version}_x64-setup.exe"
+          $sha = (Get-FileHash -Algorithm SHA256 -Path (Join-Path 'dist' $installer)).Hash.ToLower()
+
+          $notes = ''
+          if (Test-Path CHANGELOG.md) {
+            $collect = $false
+            foreach ($line in (Get-Content -Encoding UTF8 CHANGELOG.md)) {
+              if ($line -match "^##\s+$([regex]::Escape($version))(\s|$)") { $collect = $true; continue }
+              if ($collect -and $line -match '^##\s') { break }
+              if ($collect) { $notes += $line + "`n" }
+            }
+            $notes = $notes.Trim()
+          }
+          if (-not $notes) { $notes = "TwoFA $version" }
+
+          $latest = [ordered]@{
+            version = $version
+            url = "https://github.com/$repo/releases/download/$tag/$installer"
+            sha256 = $sha
+            notes = $notes
+            page = "https://github.com/$repo/releases/tag/$tag"
+          }
+          $utf8 = New-Object System.Text.UTF8Encoding($false)
+          [System.IO.File]::WriteAllText((Join-Path (Get-Location) 'dist/latest.json'), ($latest | ConvertTo-Json -Depth 5), $utf8)
+          [System.IO.File]::WriteAllText((Join-Path (Get-Location) 'dist/release-notes.md'), $notes, $utf8)
+          Write-Host "latest.json: version=$version sha256=$sha"
+
+      - name: Create GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $version = $env:VERSION
+          $files = @(
+            "dist/TwoFA_${version}_x64-setup.exe",
+            "dist/TwoFA-portable-${version}.zip",
+            "dist/latest.json",
+            "dist/SHA256SUMS.txt"
+          )
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "Release $tag 已存在，更新说明并覆盖上传资产"
+            gh release edit $tag --title "TwoFA $tag" --notes-file dist/release-notes.md
+            gh release upload $tag @files --clobber
+          } else {
+            gh release create $tag @files --title "TwoFA $tag" --notes-file dist/release-notes.md --verify-tag
+          }
+          if ($LASTEXITCODE -ne 0) { throw "创建或更新 Release 失败" }

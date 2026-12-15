@@ -234,10 +234,35 @@ def changed_paths(parent, commit):
     return result
 
 
+def ensure_tag(pusher, owner, repo, branch, tag):
+    """在远端分支当前提交上创建标签（已存在则跳过）。
+
+    标签推上去会触发 GitHub Actions 的 Release 工作流。
+    """
+    ref = pusher.api("GET", f"/repos/{owner}/{repo}/git/ref/heads/{branch}")
+    sha = ref["object"]["sha"]
+    try:
+        existing = pusher.api(
+            "GET", f"/repos/{owner}/{repo}/git/ref/tags/{tag}"
+        )
+        print(f"标签 {tag} 已存在 -> {existing['object']['sha'][:8]}")
+        return
+    except SystemExit as error:
+        if "404" not in str(error):
+            raise
+    pusher.api(
+        "POST",
+        f"/repos/{owner}/{repo}/git/refs",
+        {"ref": f"refs/tags/{tag}", "sha": sha},
+    )
+    print(f"已创建标签：{tag} -> {sha[:8]}")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--remote", default="origin")
     parser.add_argument("--branch", default="main")
+    parser.add_argument("--tag", help="推送后在最新提交上创建标签（如 v0.1.2）")
     args = parser.parse_args()
 
     remote_url = git("remote", "get-url", args.remote).strip()
@@ -267,6 +292,8 @@ def main():
 
     if remote_head is not None and remote_head == head:
         print("远端已是最新，无需推送")
+        if args.tag:
+            ensure_tag(pusher, owner, repo, args.branch, args.tag)
         return
 
     if remote_head is None:
@@ -290,6 +317,8 @@ def main():
             {"ref": f"refs/heads/{args.branch}", "sha": created["sha"]},
         )
         print(f"已推送：{args.branch} -> {created['sha']}（{len(changes)} 个文件）")
+        if args.tag:
+            ensure_tag(pusher, owner, repo, args.branch, args.tag)
         return
 
     remote_tree = pusher.api(
@@ -324,6 +353,8 @@ def main():
     commits = git("rev-list", "--reverse", f"{base}..{head}").split()
     if not commits:
         print("远端内容已是最新，无需推送")
+        if args.tag:
+            ensure_tag(pusher, owner, repo, args.branch, args.tag)
         return
     print(f"待推送 {len(commits)} 个提交")
 
@@ -358,6 +389,8 @@ def main():
         {"sha": parent, "force": False},
     )
     print(f"已推送：{args.branch} -> {parent}")
+    if args.tag:
+        ensure_tag(pusher, owner, repo, args.branch, args.tag)
 
 
 if __name__ == "__main__":

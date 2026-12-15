@@ -212,15 +212,18 @@ node scripts\shot.mjs
 
 ## 发布新版本
 
-1. 修改 `src-tauri/Cargo.toml` 与 `src-tauri/tauri.conf.json` 的 `version`，并在 `CHANGELOG.md` 记录。
-2. `scripts\build.bat build` 构建，再运行 `powershell -ExecutionPolicy Bypass -File scripts\release.ps1 -SkipBuild` 生成 `dist\SHA256SUMS.txt`、`dist\release.json`、`dist\TwoFA-portable-<版本>.zip`。
-3. 提交并推送代码。若 `github.com:443` 被阻断，用 Git Data API 推送：
+推荐走 GitHub Actions 自动发布（`.github/workflows/release.yml`）：
+
+1. 修改 `src-tauri/Cargo.toml` 与 `src-tauri/tauri.conf.json` 的 `version`，并在 `CHANGELOG.md` 顶部记录该版本。
+2. 提交并推送代码。若 `github.com:443` 被阻断，用 Git Data API 推送并同时打标签（标签必须是 `v<版本>`，否则工作流会因版本不一致失败）：
 
 ```
-py -3 scripts\push_via_api.py --branch main
+py -3 scripts\push_via_api.py --tag v0.1.2
 ```
 
-4. 在 GitHub 创建 Release（tag `v<版本>`）并上传安装包、便携包和 `latest.json`。`latest.json` 格式：
+3. 推送 `v*` 标签后，Actions 会在 `windows-latest` 上跑单测、`tauri build --bundles nsis`、`scripts\release.ps1 -SkipBuild`，自动生成 `latest.json`（取 `CHANGELOG.md` 对应版本小节作更新说明）并创建 Release，上传安装包、便携包、`latest.json` 与 `SHA256SUMS.txt`。若 Release 已存在（重新打标签或重跑），会更新说明并覆盖资产。
+
+也可以本地手动发布：`scripts\build.bat build` → `powershell -ExecutionPolicy Bypass -File scripts\release.ps1 -SkipBuild` → 推送代码 → 在 GitHub 创建 Release（tag `v<版本>`）并上传安装包、便携包和 `latest.json`。`latest.json` 格式：
 
 ```json
 {
