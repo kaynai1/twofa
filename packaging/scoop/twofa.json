@@ -1,12 +1,12 @@
 {
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "TwoFA 本地 2FA 验证器（TOTP / HOTP / Steam Guard）",
   "homepage": "https://github.com/kaynai1/twofa",
   "license": "MIT",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/kaynai1/twofa/releases/download/v0.1.2/TwoFA_0.1.2_x64-setup.exe#/dl.7z",
-      "hash": "9501a6663e8ba9cda549ab3e19eb57aa0748eb199fda654d74148a1190529f90",
+      "url": "https://github.com/kaynai1/twofa/releases/download/v0.1.3/TwoFA_0.1.3_x64-setup.exe#/dl.7z",
+      "hash": "REPLACE_WITH_SHA256",
       "installer": {
         "script": [
           "Expand-7zipArchive \"$dir\\dl.7z\" \"$dir\"",

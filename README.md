@@ -111,10 +111,10 @@
 
 ## 安装
 
-从 [Releases](https://github.com/kaynai1/twofa/releases/latest) 下载 `TwoFA_0.1.2_x64-setup.exe` 并运行；或使用本地构建产物：
+从 [Releases](https://github.com/kaynai1/twofa/releases/latest) 下载 `TwoFA_0.1.3_x64-setup.exe` 并运行；或使用本地构建产物：
 
 ```
-src-tauri\target\release\bundle\nsis\TwoFA_0.1.2_x64-setup.exe
+src-tauri\target\release\bundle\nsis\TwoFA_0.1.3_x64-setup.exe
 ```
 
 按提示安装（当前用户，无需管理员）。首次启动会要求创建主密码，可填写主密码提示语并选择额外备份目录。
@@ -170,7 +170,7 @@ scripts\build.bat build
 产物：
 
 - 可执行文件：`src-tauri\target\release\twofa.exe`
-- 安装包：`src-tauri\target\release\bundle\nsis\TwoFA_0.1.2_x64-setup.exe`
+- 安装包：`src-tauri\target\release\bundle\nsis\TwoFA_0.1.3_x64-setup.exe`
 
 开发运行：
 
@@ -219,7 +219,7 @@ node scripts\shot.mjs
 2. 提交并推送代码。若 `github.com:443` 被阻断，用 Git Data API 推送并同时打标签（标签必须是 `v<版本>`，否则工作流会因版本不一致失败）：
 
 ```
-py -3 scripts\push_via_api.py --tag v0.1.2
+py -3 scripts\push_via_api.py --tag v0.1.3
 ```
 
 3. 推送 `v*` 标签后，Actions 会在 `windows-latest` 上跑单测、`tauri build --bundles nsis`、`scripts\release.ps1 -SkipBuild`，自动生成 `latest.json`（取 `CHANGELOG.md` 对应版本小节作更新说明）并创建 Release，上传安装包、便携包、`latest.json` 与 `SHA256SUMS.txt`。若 Release 已存在（重新打标签或重跑），会更新说明并覆盖资产。
@@ -228,11 +228,11 @@ py -3 scripts\push_via_api.py --tag v0.1.2
 
 ```json
 {
-  "version": "0.1.2",
-  "url": "https://github.com/kaynai1/twofa/releases/download/v0.1.2/TwoFA_0.1.2_x64-setup.exe",
+  "version": "0.1.3",
+  "url": "https://github.com/kaynai1/twofa/releases/download/v0.1.3/TwoFA_0.1.3_x64-setup.exe",
   "sha256": "<安装包 SHA256>",
   "notes": "更新说明",
-  "page": "https://github.com/kaynai1/twofa/releases/tag/v0.1.2"
+  "page": "https://github.com/kaynai1/twofa/releases/tag/v0.1.3"
 }
 ```
 

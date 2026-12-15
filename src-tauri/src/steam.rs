@@ -9,6 +9,7 @@ use crate::{account_from_input, new_account_id, normalize_input, AccountInput, S
 use base64::Engine;
 use data_encoding::BASE32_NOPAD;
 use serde::Serialize;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use steamguard::accountlinker::{AccountLinkConfirmType, AccountLinker};
@@ -146,16 +147,17 @@ pub struct SteamAddResult {
     report: BackupReport,
 }
 
-/// 带重试与代理回退的 Steam 传输层。
+/// 带重试与多候选回退的 Steam 传输层。
 ///
-/// 国内网络访问 api.steampowered.com 经常偶发超时或连接被重置：
-/// - 优先使用系统代理（加速器 / 系统代理设置写在注册表里，reqwest 默认不读）；
+/// 国内网络访问 api.steampowered.com / steamcommunity.com 经常超时、被重置，
+/// 或只有经过本地加速器代理才通：
+/// - 候选通道按「本地/系统代理（SOCKS5 / HTTP）→ 直连」排列，逐个尝试，记住最近成功的通道；
 /// - 连接失败、超时、网关返回异常内容时自动重试；
-/// - 主通道（代理）网络失败时再直连试一次，避免残留的失效代理导致完全连不上。
+/// - 某个通道网络失败时自动换下一个候选，避免失效代理让整个登录完全不可用。
 #[derive(Clone)]
 struct SteamTransport {
-    primary: WebApiTransport,
-    direct: Option<WebApiTransport>,
+    candidates: Vec<WebApiTransport>,
+    preferred: Arc<AtomicUsize>,
 }
 
 impl SteamTransport {
@@ -181,6 +183,23 @@ impl SteamTransport {
             }
         }
     }
+
+    /// 最近成功的通道优先，其余候选保持构建顺序（代理 → 直连）。
+    fn ordered_candidates(&self) -> Vec<usize> {
+        let len = self.candidates.len();
+        if len == 0 {
+            return Vec::new();
+        }
+        let preferred = self.preferred.load(Ordering::Relaxed).min(len - 1);
+        let mut order = Vec::with_capacity(len);
+        order.push(preferred);
+        for index in 0..len {
+            if index != preferred {
+                order.push(index);
+            }
+        }
+        order
+    }
 }
 
 fn retry_attempts(err: &TransportError) -> usize {
@@ -194,8 +213,8 @@ fn retry_attempts(err: &TransportError) -> usize {
                 1
             }
         }
-        // 网关偶发返回 5xx 或非 protobuf 页面时再试一次。
-        TransportError::ProtobufError(_) => 2,
+        // 网关 / 代理偶发返回 5xx、HTML 错误页或非 protobuf 内容时再试一次。
+        TransportError::ProtobufError(_) | TransportError::HeaderParseFailure { .. } => 2,
         _ => 1,
     }
 }
@@ -203,7 +222,9 @@ fn retry_attempts(err: &TransportError) -> usize {
 fn is_network_ish(err: &TransportError) -> bool {
     matches!(
         err,
-        TransportError::NetworkFailure(_) | TransportError::ProtobufError(_)
+        TransportError::NetworkFailure(_)
+            | TransportError::ProtobufError(_)
+            | TransportError::HeaderParseFailure { .. }
     )
 }
 
@@ -212,65 +233,153 @@ impl Transport for SteamTransport {
         &self,
         req: ApiRequest<Req>,
     ) -> Result<ApiResponse<Res>, TransportError> {
-        match Self::send_with_retry(&self.primary, &req) {
-            Ok(resp) => Ok(resp),
-            Err(primary_err) => {
-                if let Some(direct) = &self.direct {
-                    if is_network_ish(&primary_err) {
-                        if let Ok(resp) = Self::send_with_retry(direct, &req) {
-                            return Ok(resp);
-                        }
-                    }
+        let mut first_error: Option<TransportError> = None;
+        for index in self.ordered_candidates() {
+            match Self::send_with_retry(&self.candidates[index], &req) {
+                Ok(resp) => {
+                    self.preferred.store(index, Ordering::Relaxed);
+                    return Ok(resp);
                 }
-                Err(primary_err)
+                Err(err) => {
+                    if is_network_ish(&err) {
+                        if first_error.is_none() {
+                            first_error = Some(err);
+                        }
+                        continue;
+                    }
+                    // 业务错误（例如 401 / 登录失效）不换通道重试。
+                    return Err(err);
+                }
             }
         }
+        Err(first_error.unwrap_or_else(|| {
+            TransportError::Unknown(anyhow::anyhow!("没有可用的 Steam 网络通道"))
+        }))
     }
 
     fn close(&mut self) {
-        self.primary.close();
-        if let Some(direct) = &mut self.direct {
-            direct.close();
+        for candidate in &mut self.candidates {
+            candidate.close();
         }
     }
 
     fn innner_http_client(&self) -> anyhow::Result<reqwest::blocking::Client> {
-        self.primary.innner_http_client()
+        // steamcommunity.com 在部分网络下直连会被重置：优先使用第一个代理候选（若有）。
+        self.candidates[0].innner_http_client()
     }
 }
 
-/// 读取 Windows 系统代理地址（加速器或系统代理设置会写到 IE 设置）。
-#[cfg(windows)]
-fn system_proxy_url() -> Option<String> {
-    use winreg::enums::HKEY_CURRENT_USER;
-    use winreg::RegKey;
-    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-    let key = hkcu
-        .open_subkey("Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings")
-        .ok()?;
-    let enabled: u32 = key.get_value("ProxyEnable").unwrap_or(0);
-    if enabled == 0 {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ProxyKind {
+    Http,
+    Socks5,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ProxySpec {
+    kind: ProxyKind,
+    url: String,
+}
+
+impl ProxySpec {
+    fn host_port(&self) -> &str {
+        let rest = self
+            .url
+            .split_once("://")
+            .map(|(_, rest)| rest)
+            .unwrap_or(&self.url);
+        rest.trim_end_matches('/')
+    }
+}
+
+fn push_unique_spec(specs: &mut Vec<ProxySpec>, spec: Option<ProxySpec>) {
+    if let Some(spec) = spec {
+        if !specs.iter().any(|existing| existing.url == spec.url) {
+            specs.push(spec);
+        }
+    }
+}
+
+fn http_proxy_spec(addr: &str) -> Option<ProxySpec> {
+    let addr = addr.trim();
+    if addr.is_empty() {
         return None;
     }
-    let server: String = key.get_value("ProxyServer").unwrap_or_default();
-    normalize_proxy_server(&server)
+    let lower = addr.to_ascii_lowercase();
+    if lower.starts_with("socks") {
+        return None;
+    }
+    let url = if lower.starts_with("http://") || lower.starts_with("https://") {
+        addr.to_string()
+    } else if addr.contains("://") {
+        return None;
+    } else {
+        format!("http://{addr}")
+    };
+    Some(ProxySpec {
+        kind: ProxyKind::Http,
+        url,
+    })
 }
 
-#[cfg(not(windows))]
-fn system_proxy_url() -> Option<String> {
-    None
+fn socks_proxy_spec(addr: &str) -> Option<ProxySpec> {
+    let addr = addr.trim();
+    if addr.is_empty() {
+        return None;
+    }
+    let lower = addr.to_ascii_lowercase();
+    let rest = if lower.starts_with("socks5h://") {
+        &addr[10..]
+    } else if lower.starts_with("socks5://") {
+        &addr[9..]
+    } else if lower.starts_with("socks://") {
+        &addr[8..]
+    } else if lower.starts_with("socks4://") || lower.starts_with("socks4a://") {
+        return None;
+    } else if addr.contains("://") {
+        return None;
+    } else {
+        addr
+    };
+    let rest = rest.trim();
+    if rest.is_empty() {
+        return None;
+    }
+    Some(ProxySpec {
+        kind: ProxyKind::Socks5,
+        url: format!("socks5h://{rest}"),
+    })
 }
 
-/// ProxyServer 可能是 `127.0.0.1:7890`，也可能是
-/// `http=127.0.0.1:7890;https=127.0.0.1:7890;socks=127.0.0.1:7891`。
-/// 只接受 HTTP 代理（reqwest 未启用 socks 特性），地址统一成 http://host:port。
-fn normalize_proxy_server(server: &str) -> Option<String> {
+fn host_without_port(addr: &str) -> &str {
+    let addr = addr.trim();
+    if let Some(rest) = addr.strip_prefix('[') {
+        return rest.split(']').next().unwrap_or(rest);
+    }
+    addr.rsplit_once(':').map(|(host, _)| host).unwrap_or(addr)
+}
+
+fn is_loopback_addr(addr: &str) -> bool {
+    let host = host_without_port(addr).to_ascii_lowercase();
+    host == "localhost" || host == "::1" || host.starts_with("127.")
+}
+
+/// 解析 ProxyServer 字符串为有序的代理候选。
+///
+/// `ProxyServer` 可能是 `127.0.0.1:7890`，也可能是
+/// `http=127.0.0.1:7890;https=127.0.0.1:7891;socks=127.0.0.1:7892`。
+/// 裸地址同时生成 HTTP 与 SOCKS5 两个候选（Clash 等混合端口两者都支持；
+/// 是否优先 SOCKS5 由 `system_proxy_specs` 探测决定，这里保持纯函数便于单测）。
+fn parse_proxy_server(server: &str) -> Vec<ProxySpec> {
     let raw = server.trim();
     if raw.is_empty() {
-        return None;
+        return Vec::new();
     }
-    let chosen = if raw.contains('=') {
-        let mut picked: Option<&str> = None;
+    let mut specs = Vec::new();
+    if raw.contains('=') {
+        let mut https_addr: Option<&str> = None;
+        let mut http_addr: Option<&str> = None;
+        let mut socks_addr: Option<&str> = None;
         for part in raw.split(';') {
             let Some((scheme, addr)) = part.split_once('=') else {
                 continue;
@@ -280,53 +389,163 @@ fn normalize_proxy_server(server: &str) -> Option<String> {
             if addr.is_empty() {
                 continue;
             }
-            if scheme == "https" {
-                picked = Some(addr);
-                break;
-            }
-            if scheme == "http" && picked.is_none() {
-                picked = Some(addr);
+            match scheme.as_str() {
+                "https" => {
+                    if https_addr.is_none() {
+                        https_addr = Some(addr);
+                    }
+                }
+                "http" => {
+                    if http_addr.is_none() {
+                        http_addr = Some(addr);
+                    }
+                }
+                "socks" | "socks5" | "socks5h" => {
+                    if socks_addr.is_none() {
+                        socks_addr = Some(addr);
+                    }
+                }
+                _ => {}
             }
         }
-        picked?
+        push_unique_spec(&mut specs, http_proxy_spec(https_addr.or(http_addr).unwrap_or("")));
+        push_unique_spec(&mut specs, socks_proxy_spec(socks_addr.unwrap_or("")));
+    } else if raw.to_ascii_lowercase().starts_with("socks") {
+        push_unique_spec(&mut specs, socks_proxy_spec(raw));
+    } else if raw.contains("://") {
+        push_unique_spec(&mut specs, http_proxy_spec(raw));
     } else {
-        raw
-    };
-    let lower = chosen.to_ascii_lowercase();
-    if lower.starts_with("socks") {
-        return None;
+        push_unique_spec(&mut specs, http_proxy_spec(raw));
+        push_unique_spec(&mut specs, socks_proxy_spec(raw));
     }
-    if chosen.contains("://") {
-        Some(chosen.to_string())
-    } else {
-        Some(format!("http://{chosen}"))
-    }
+    specs
 }
 
-fn env_proxy_configured() -> bool {
-    [
+/// 对本地代理做一次 SOCKS5 无认证握手，判断它是否支持 SOCKS5。
+fn probe_socks5(addr: &str) -> bool {
+    use std::io::{Read, Write};
+    use std::net::{TcpStream, ToSocketAddrs};
+    let Some((host, port)) = addr.rsplit_once(':') else {
+        return false;
+    };
+    let Ok(port) = port.parse::<u16>() else {
+        return false;
+    };
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    let Ok(addrs) = (host, port).to_socket_addrs() else {
+        return false;
+    };
+    let Some(sock) = addrs.into_iter().next() else {
+        return false;
+    };
+    let Ok(mut stream) = TcpStream::connect_timeout(&sock, Duration::from_millis(500)) else {
+        return false;
+    };
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(600)));
+    let _ = stream.set_write_timeout(Some(Duration::from_millis(600)));
+    if stream.write_all(&[0x05, 0x01, 0x00]).is_err() {
+        return false;
+    }
+    let mut reply = [0u8; 2];
+    stream.read_exact(&mut reply).is_ok() && reply == [0x05, 0x00]
+}
+
+/// 读取 Windows 系统代理候选。
+///
+/// 系统代理开关打开时使用注册表 `ProxyServer`；开关关闭时，Windows 仍可能保留
+/// 上次写入的本地代理地址（例如 Clash Verge / mihomo 的混合端口）。不少代理 / 加速器
+/// 只给浏览器配置了本地代理而没有打开系统代理开关，因此指向本机回环地址的
+/// `ProxyServer` 仍作为候选尝试；未监听时连接失败很快，会自动回退直连。
+#[cfg(windows)]
+fn system_proxy_specs() -> Vec<ProxySpec> {
+    use winreg::enums::HKEY_CURRENT_USER;
+    use winreg::RegKey;
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let Ok(key) = hkcu
+        .open_subkey("Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings")
+    else {
+        return Vec::new();
+    };
+    let enabled: u32 = key.get_value("ProxyEnable").unwrap_or(0);
+    let server: String = key.get_value("ProxyServer").unwrap_or_default();
+    let mut specs = parse_proxy_server(&server);
+
+    // 本机地址同时有 HTTP 与 SOCKS5 候选时先探测 SOCKS5；支持则优先（Clash 混合端口上 SOCKS5 更稳）。
+    if let Some(http_index) = specs
+        .iter()
+        .position(|spec| spec.kind == ProxyKind::Http && is_loopback_addr(spec.host_port()))
+    {
+        let addr = specs[http_index].host_port().to_string();
+        if let Some(socks_index) = specs
+            .iter()
+            .position(|spec| spec.kind == ProxyKind::Socks5 && spec.host_port() == addr)
+        {
+            if probe_socks5(&addr) {
+                let socks = specs.remove(socks_index);
+                let insert_at = http_index.min(socks_index);
+                specs.insert(insert_at, socks);
+            }
+        }
+    }
+
+    if enabled != 0 {
+        return specs;
+    }
+    specs
+        .into_iter()
+        .filter(|spec| is_loopback_addr(spec.host_port()))
+        .collect()
+}
+
+#[cfg(not(windows))]
+fn system_proxy_specs() -> Vec<ProxySpec> {
+    Vec::new()
+}
+
+fn env_proxy_specs() -> Vec<ProxySpec> {
+    let mut specs: Vec<ProxySpec> = Vec::new();
+    for key in [
         "HTTPS_PROXY",
         "https_proxy",
         "HTTP_PROXY",
         "http_proxy",
         "ALL_PROXY",
         "all_proxy",
-    ]
-    .iter()
-    .any(|k| std::env::var_os(k).map(|v| !v.is_empty()).unwrap_or(false))
+    ] {
+        let raw = match std::env::var(key) {
+            Ok(value) => value,
+            Err(_) => continue,
+        };
+        let raw = raw.trim();
+        if raw.is_empty() {
+            continue;
+        }
+        let spec = if raw.to_ascii_lowercase().starts_with("socks") {
+            socks_proxy_spec(raw)
+        } else {
+            http_proxy_spec(raw)
+        };
+        if let Some(spec) = spec {
+            if !specs.iter().any(|existing| existing.url == spec.url) {
+                specs.push(spec);
+            }
+        }
+    }
+    specs
 }
 
-fn build_client(proxy: Option<&str>, no_proxy: bool) -> Result<reqwest::blocking::Client, String> {
+fn build_client(proxy: Option<&str>) -> Result<reqwest::blocking::Client, String> {
     let mut builder = reqwest::blocking::Client::builder()
         .user_agent(format!("TwoFA/{} (Windows)", env!("CARGO_PKG_VERSION")))
-        .connect_timeout(Duration::from_secs(8))
-        .timeout(Duration::from_secs(20));
-    if no_proxy {
-        builder = builder.no_proxy();
-    } else if let Some(proxy) = proxy {
-        if let Ok(p) = reqwest::Proxy::all(proxy) {
-            builder = builder.proxy(p);
+        .connect_timeout(Duration::from_secs(6))
+        .timeout(Duration::from_secs(15));
+    match proxy {
+        Some(proxy) => {
+            let parsed = reqwest::Proxy::all(proxy).map_err(|_| "无法初始化网络客户端".to_string())?;
+            builder = builder.proxy(parsed);
         }
+        // 直连客户端不读取环境变量代理，环境代理已作为显式候选加入。
+        None => builder = builder.no_proxy(),
     }
     builder
         .build()
@@ -334,14 +553,25 @@ fn build_client(proxy: Option<&str>, no_proxy: bool) -> Result<reqwest::blocking
 }
 
 fn build_transport() -> Result<SteamTransport, String> {
-    let proxy = system_proxy_url();
-    let primary = WebApiTransport::new(build_client(proxy.as_deref(), false)?);
-    let direct = if proxy.is_some() || env_proxy_configured() {
-        Some(WebApiTransport::new(build_client(None, true)?))
-    } else {
-        None
-    };
-    Ok(SteamTransport { primary, direct })
+    let mut specs = system_proxy_specs();
+    for spec in env_proxy_specs() {
+        if !specs.iter().any(|existing| existing.url == spec.url) {
+            specs.push(spec);
+        }
+    }
+    let mut candidates: Vec<WebApiTransport> = Vec::new();
+    for spec in &specs {
+        // 单个代理地址解析失败时跳过，仍保留直连通道。
+        if let Ok(client) = build_client(Some(&spec.url)) {
+            candidates.push(WebApiTransport::new(client));
+        }
+    }
+    // 直连始终作为最后一个回退候选。
+    candidates.push(WebApiTransport::new(build_client(None)?));
+    Ok(SteamTransport {
+        candidates,
+        preferred: Arc::new(AtomicUsize::new(0)),
+    })
 }
 
 fn map_transport(e: TransportError) -> String {
@@ -1805,26 +2035,43 @@ mod tests {
         assert!(link_error_message(AccountLinkError::AuthenticatorPresent).contains("已经绑定"));
     }
 
+    fn proxy_spec_urls(server: &str) -> Vec<String> {
+        parse_proxy_server(server)
+            .into_iter()
+            .map(|spec| spec.url)
+            .collect()
+    }
+
     #[test]
     fn parses_windows_proxy_server_values() {
         assert_eq!(
-            normalize_proxy_server("127.0.0.1:7890").as_deref(),
-            Some("http://127.0.0.1:7890")
+            proxy_spec_urls("127.0.0.1:7890"),
+            vec!["http://127.0.0.1:7890", "socks5h://127.0.0.1:7890"]
         );
         assert_eq!(
-            normalize_proxy_server("http=127.0.0.1:7890;https=127.0.0.1:7891;socks=127.0.0.1:7892")
-                .as_deref(),
-            Some("http://127.0.0.1:7891")
+            proxy_spec_urls("http=127.0.0.1:7890;https=127.0.0.1:7891;socks=127.0.0.1:7892"),
+            vec!["http://127.0.0.1:7891", "socks5h://127.0.0.1:7892"]
         );
         assert_eq!(
-            normalize_proxy_server("http=127.0.0.1:7890").as_deref(),
-            Some("http://127.0.0.1:7890")
+            proxy_spec_urls("http=127.0.0.1:7890"),
+            vec!["http://127.0.0.1:7890"]
         );
-        assert_eq!(normalize_proxy_server("socks=127.0.0.1:1080"), None);
-        assert_eq!(normalize_proxy_server("  "), None);
         assert_eq!(
-            normalize_proxy_server("http://proxy.local:8080").as_deref(),
-            Some("http://proxy.local:8080")
+            proxy_spec_urls("socks=127.0.0.1:1080"),
+            vec!["socks5h://127.0.0.1:1080"]
         );
+        assert_eq!(
+            proxy_spec_urls("socks5://127.0.0.1:1080"),
+            vec!["socks5h://127.0.0.1:1080"]
+        );
+        assert_eq!(proxy_spec_urls("  "), Vec::<String>::new());
+        assert_eq!(
+            proxy_spec_urls("http://proxy.local:8080"),
+            vec!["http://proxy.local:8080"]
+        );
+        assert!(is_loopback_addr("127.0.0.1:7897"));
+        assert!(is_loopback_addr("localhost:7890"));
+        assert!(is_loopback_addr("[::1]:7890"));
+        assert!(!is_loopback_addr("proxy.local:8080"));
     }
 }
