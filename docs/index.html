@@ -1,93 +1,588 @@
 <!doctype html>
 <html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TwoFA — 本地 2FA 验证器</title>
-<style>
-  :root { color-scheme: light; }
-  * { box-sizing: border-box; }
-  body { margin: 0; font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif; color: #17171a; background: #f6f6f8; line-height: 1.65; }
-  main { max-width: 880px; margin: 0 auto; padding: 48px 20px 72px; }
-  header { display: flex; align-items: center; gap: 16px; margin-bottom: 28px; }
-  .logo { width: 56px; height: 56px; border-radius: 16px; background: #ff3b5c; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 22px; }
-  h1 { margin: 0; font-size: 30px; }
-  .sub { color: #666; margin: 2px 0 0; }
-  .card { background: #fff; border: 1px solid #e7e7ee; border-radius: 18px; padding: 22px 24px; margin: 16px 0; box-shadow: 0 6px 20px rgba(20, 20, 40, .04); }
-  h2 { font-size: 18px; margin: 0 0 10px; }
-  code, pre { font-family: ui-monospace, Consolas, monospace; }
-  pre { background: #f2f2f6; border-radius: 12px; padding: 12px 14px; overflow: auto; font-size: 12.5px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
-  .btn { display: inline-block; padding: 10px 18px; border-radius: 999px; background: #ff3b5c; color: #fff; text-decoration: none; font-weight: 600; }
-  .btn.secondary { background: #fff; color: #17171a; border: 1px solid #ddd; }
-  .muted { color: #666; font-size: 13.5px; }
-  ul { padding-left: 20px; margin: 8px 0; }
-  .tag { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #ffe8ed; color: #b00028; margin-right: 6px; }
-  footer { margin-top: 28px; color: #888; font-size: 12.5px; }
-</style>
-</head>
-<body>
-<main>
-  <header>
-    <div class="logo">2FA</div>
-    <div>
-      <h1>TwoFA — 本地 2FA 验证器</h1>
-      <p class="sub">纯本地运行的 Windows 桌面验证器：密钥只在本机加密保存，每次改动实时写入加密备份。</p>
-    </div>
-  </header>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>TwoFA · 验证码只留在你自己的电脑上</title>
+    <meta
+      name="description"
+      content="TwoFA 是纯本地运行的 Windows 两步验证器：TOTP、HOTP 与 Steam Guard，主密码 + Argon2id / AES-256-GCM 加密保存，每次改动实时写入加密备份，电脑坏了用备份文件就能恢复。"
+    />
+    <meta name="theme-color" content="#fbf6f7" />
+    <meta name="color-scheme" content="light" />
+    <link rel="icon" type="image/png" href="assets/icon-192.png" />
+    <link rel="apple-touch-icon" href="assets/icon-192.png" />
+    <link rel="stylesheet" href="site.css?v=20261215" />
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="10" height="11" rx="2" /><path d="M5 15V6a2 2 0 0 1 2-2h8" /></symbol>
+      <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4l10-10-4-4L4 16v4z" /><path d="M13.5 6.5l4 4" /></symbol>
+      <symbol id="i-qr" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1" /><rect x="14" y="4" width="6" height="6" rx="1" /><rect x="4" y="14" width="6" height="6" rx="1" /><path d="M14 14h3v3h-3zM20 14v2M17 20h3" /></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M9 7V5h6v2M7 7l1 12h8l1-12M10 11v5M14 11v5" /></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6" /><path d="M15.5 15.5L20 20" /></symbol>
+      <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" /><path d="M15.8 8.2l-2.2 5.4-5.4 2.2 2.2-5.4z" /></symbol>
+      <symbol id="i-vault" viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10v4" /></symbol>
+      <symbol id="i-backup" viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="13" rx="2" /><path d="M4 10h16M9 14h6" /></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 2.7v5.6c0 4.4-2.9 8.1-7 9.7-4.1-1.6-7-5.3-7-9.7V5.7z" /><path d="M9 12l2.2 2.2L15.5 10" /></symbol>
+      <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5.2M12 7.8v.2" /></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="9.5" rx="2" /><path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5" /></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4" /></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></symbol>
+      <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" /><circle cx="12" cy="12" r="3" /></symbol>
+      <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6 9.5 4.25 4.25 0 0 0 7 18z" /></symbol>
+      <symbol id="i-history" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.6" /><path d="M4 4v4h4" /><path d="M12 8v4l3 2" /></symbol>
+    </svg>
 
-  <section class="card">
-    <h2>下载</h2>
-    <p><span class="tag">最新版本</span><strong id="version">v0.1.1</strong> · Windows 10/11 x64 · 需要 WebView2</p>
-    <div class="grid">
-      <div>
-        <strong>安装包</strong>
-        <p class="muted" id="installer">TwoFA_0.1.1_x64-setup.exe</p>
-        <a class="btn" href="https://github.com/kaynai1/twofa/releases/latest" rel="noreferrer">前往发布页下载</a>
+    <header class="nav">
+      <div class="nav-inner">
+        <a class="brand" href="./">
+          <svg class="mark" viewBox="0 0 64 64" aria-hidden="true">
+            <rect width="64" height="64" rx="18" fill="#ff3b5c" />
+            <path d="M15 27v10M24 21v22M32 15v34M40 22v20M49 27v10" />
+          </svg>
+          <span>TwoFA</span>
+        </a>
+        <nav class="links">
+          <a href="#features">功能</a>
+          <a href="#security">安全</a>
+          <a href="#import">导入</a>
+          <a href="download/">下载</a>
+          <a class="github" href="https://github.com/kaynai1/twofa" rel="noreferrer">GitHub</a>
+        </nav>
       </div>
-      <div>
-        <strong>校验信息</strong>
-        <p class="muted">大小：<span id="size">发布时填写</span><br>SHA256：</p>
-        <pre id="sha256">发布时由 scripts/sign-release.ps1 / CI 生成后填写</pre>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="hero-mark" aria-hidden="true">
+          <svg viewBox="0 0 64 64">
+            <rect width="64" height="64" rx="18" fill="#ff3b5c" />
+            <path d="M15 27v10M24 21v22M32 15v34M40 22v20M49 27v10" />
+          </svg>
+        </div>
+        <h1>验证码只留在<br />你自己的电脑上。</h1>
+        <p class="lede">
+          TwoFA 是纯本地运行的 Windows 两步验证器：TOTP、HOTP 与 Steam Guard 放在一个窗口里，
+          主密码加密保存，每次改动实时写入加密备份；电脑坏了或重装系统，用备份文件就能恢复。
+        </p>
+        <div class="cta">
+          <a class="btn primary" href="download/">免费下载</a>
+          <a class="btn ghost" href="#features">看看界面</a>
+        </div>
+        <p class="hero-note">
+          适用于 Windows 10 / 11 · <a href="https://github.com/kaynai1/twofa" rel="noreferrer">免费开源</a>
+        </p>
+      </section>
+
+      <div class="hero-shot">
+        <div class="mock win">
+          <div class="mock-chrome">
+            <span class="dot red"></span>
+            <span class="dot yellow"></span>
+            <span class="dot green"></span>
+            <span class="chrome-title">TwoFA · 我的验证码</span>
+          </div>
+          <div class="mock-app">
+            <aside class="mock-side">
+              <div class="mock-brand">
+                <svg class="mark" viewBox="0 0 64 64" aria-hidden="true">
+                  <rect width="64" height="64" rx="18" fill="#ff3b5c" />
+                  <path d="M15 27v10M24 21v22M32 15v34M40 22v20M49 27v10" />
+                </svg>
+                <span>TwoFA</span>
+                <small>本地验证器</small>
+              </div>
+              <div class="mock-search"><svg class="mi"><use href="#i-search" /></svg>搜索</div>
+              <div class="mock-nav">
+                <div class="mock-nav-item on"><svg class="mi"><use href="#i-target" /></svg><span>验证码</span><em>6</em></div>
+              </div>
+              <div class="mock-side-label">验证库</div>
+              <div class="mock-vault">
+                <span class="mock-vault-cover"><svg class="mi"><use href="#i-vault" /></svg></span>
+                <span><b>我的验证码</b><small>6 个账户</small></span>
+              </div>
+              <div class="mock-side-foot">
+                <div class="mock-nav-item"><svg class="mi"><use href="#i-backup" /></svg><span>备份与恢复</span></div>
+                <div class="mock-nav-item"><svg class="mi"><use href="#i-shield" /></svg><span>安全</span></div>
+                <div class="mock-nav-item"><svg class="mi"><use href="#i-info" /></svg><span>关于</span></div>
+                <div class="mock-lock">
+                  <svg class="lock-ico" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="9.5" rx="2" /><path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5" /></svg>
+                  <span><b>本地加密</b><small>刚刚备份 · 2 秒前</small></span>
+                </div>
+              </div>
+            </aside>
+            <div class="mock-main">
+              <div class="mock-top">
+                <div>
+                  <div class="mock-date">12月15日 星期二</div>
+                  <div class="mock-greet">你好，欢迎回来</div>
+                </div>
+                <div class="mock-win">
+                  <span class="mock-winbtn"><svg class="mi"><use href="#i-sun" /></svg></span>
+                  <span class="mock-winbtn">—</span>
+                  <span class="mock-winbtn">▢</span>
+                  <span class="mock-winbtn x">✕</span>
+                </div>
+              </div>
+              <div class="mock-codes-head">
+                <h3>我的验证码</h3>
+                <span class="mock-count">6 个账户 · 实时备份</span>
+                <span class="mock-btn"><svg class="mi"><use href="#i-plus" /></svg>添加账户</span>
+              </div>
+              <div class="mock-chips">
+                <span class="chip-filter on">全部</span>
+                <span class="chip-filter">最近未使用</span>
+                <span class="chip-filter">Steam 账户</span>
+                <span class="chip-filter">需轮换密钥</span>
+                <span class="chip-filter">带加密备忘</span>
+                <span class="chip-filter">＋</span>
+              </div>
+              <div class="mock-listhead">
+                <span>账户</span><span>动态码</span><span>剩余</span><span>操作</span>
+              </div>
+              <div class="mock-card selected">
+                <div class="mock-avatar gh">G</div>
+                <div class="mock-acct">
+                  <b>GitHub</b>
+                  <small>demo@example.com</small>
+                </div>
+                <div class="mock-code"><span>492 817</span><span class="mock-copy"><svg class="mi"><use href="#i-copy" /></svg></span></div>
+                <div class="mock-ring"><svg viewBox="0 0 46 46"><circle class="ring-bg" cx="23" cy="23" r="19" /><circle class="ring-fg" cx="23" cy="23" r="19" /></svg><span>18</span></div>
+                <div class="mock-acts">
+                  <span class="mock-icon-btn"><svg class="mi"><use href="#i-edit" /></svg></span>
+                  <span class="mock-icon-btn"><svg class="mi"><use href="#i-qr" /></svg></span>
+                  <span class="mock-icon-btn del"><svg class="mi"><use href="#i-trash" /></svg></span>
+                </div>
+              </div>
+              <div class="mock-card">
+                <div class="mock-avatar gg">G</div>
+                <div class="mock-acct">
+                  <b>Google</b>
+                  <small>demo@gmail.com</small>
+                </div>
+                <div class="mock-code"><span>138 406</span><span class="mock-copy"><svg class="mi"><use href="#i-copy" /></svg></span></div>
+                <div class="mock-ring"><svg viewBox="0 0 46 46"><circle class="ring-bg" cx="23" cy="23" r="19" /><circle class="ring-fg" cx="23" cy="23" r="19" /></svg><span>18</span></div>
+                <div class="mock-acts">
+                  <span class="mock-icon-btn"><svg class="mi"><use href="#i-edit" /></svg></span>
+                  <span class="mock-icon-btn"><svg class="mi"><use href="#i-qr" /></svg></span>
+                  <span class="mock-icon-btn del"><svg class="mi"><use href="#i-trash" /></svg></span>
+                </div>
+              </div>
+              <div class="mock-card">
+                <div class="mock-avatar st">S</div>
+                <div class="mock-acct">
+                  <b>Steam</b>
+                  <small>demo_steam</small>
+                </div>
+                <div class="mock-code"><span>F8K2M</span><span class="mock-copy"><svg class="mi"><use href="#i-copy" /></svg></span></div>
+                <div class="mock-ring"><svg viewBox="0 0 46 46"><circle class="ring-bg" cx="23" cy="23" r="19" /><circle class="ring-fg" cx="23" cy="23" r="19" /></svg><span>18</span></div>
+                <div class="mock-acts">
+                  <span class="mock-icon-btn"><svg class="mi"><use href="#i-edit" /></svg></span>
+                  <span class="mock-icon-btn"><svg class="mi"><use href="#i-qr" /></svg></span>
+                  <span class="mock-icon-btn del"><svg class="mi"><use href="#i-trash" /></svg></span>
+                </div>
+              </div>
+              <div class="mock-card">
+                <div class="mock-avatar cf">C</div>
+                <div class="mock-acct">
+                  <b>Cloudflare</b>
+                  <small>demo@example.com</small>
+                  <div class="mock-tags"><span class="tagpill">工作</span></div>
+                </div>
+                <div class="mock-code"><span>802 551</span><span class="mock-copy"><svg class="mi"><use href="#i-copy" /></svg></span></div>
+                <div class="mock-ring"><svg viewBox="0 0 46 46"><circle class="ring-bg" cx="23" cy="23" r="19" /><circle class="ring-fg" cx="23" cy="23" r="19" /></svg><span>18</span></div>
+                <div class="mock-acts">
+                  <span class="mock-icon-btn"><svg class="mi"><use href="#i-edit" /></svg></span>
+                  <span class="mock-icon-btn"><svg class="mi"><use href="#i-qr" /></svg></span>
+                  <span class="mock-icon-btn del"><svg class="mi"><use href="#i-trash" /></svg></span>
+                </div>
+              </div>
+              <div class="mock-card">
+                <div class="mock-avatar vpn">V</div>
+                <div class="mock-acct">
+                  <b>公司 VPN</b>
+                  <small>demo@work.example</small>
+                  <div class="mock-tags"><span class="tagpill warn">需轮换</span><span class="tagpill note">加密备忘</span></div>
+                </div>
+                <div class="mock-code"><span>640 293</span><span class="mock-copy"><svg class="mi"><use href="#i-copy" /></svg></span></div>
+                <div class="mock-ring"><svg viewBox="0 0 46 46"><circle class="ring-bg" cx="23" cy="23" r="19" /><circle class="ring-fg" cx="23" cy="23" r="19" /></svg><span>18</span></div>
+                <div class="mock-acts">
+                  <span class="mock-icon-btn"><svg class="mi"><use href="#i-edit" /></svg></span>
+                  <span class="mock-icon-btn"><svg class="mi"><use href="#i-qr" /></svg></span>
+                  <span class="mock-icon-btn del"><svg class="mi"><use href="#i-trash" /></svg></span>
+                </div>
+              </div>
+              <div class="mock-card">
+                <div class="mock-avatar ms">M</div>
+                <div class="mock-acct">
+                  <b>Microsoft</b>
+                  <small>demo@example.com</small>
+                </div>
+                <div class="mock-code"><span>915 027</span><span class="mock-copy"><svg class="mi"><use href="#i-copy" /></svg></span></div>
+                <div class="mock-ring"><svg viewBox="0 0 46 46"><circle class="ring-bg" cx="23" cy="23" r="19" /><circle class="ring-fg" cx="23" cy="23" r="19" /></svg><span>18</span></div>
+                <div class="mock-acts">
+                  <span class="mock-icon-btn"><svg class="mi"><use href="#i-edit" /></svg></span>
+                  <span class="mock-icon-btn"><svg class="mi"><use href="#i-qr" /></svg></span>
+                  <span class="mock-icon-btn del"><svg class="mi"><use href="#i-trash" /></svg></span>
+                </div>
+              </div>
+              <div class="mock-statusbar">
+                <span><i class="mock-status-dot"></i>备份状态：已保存 · 刚刚写入加密备份</span>
+                <span>TwoFA 0.1.2</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="shot-caption">Windows 客户端 · 我的验证码（界面示意）</p>
       </div>
-    </div>
-    <p class="muted">当前安装包默认未做代码签名（没有证书）。请核对 SHA256 后再运行；也可以自行构建。</p>
-  </section>
 
-  <section class="card">
-    <h2>主要功能</h2>
-    <ul>
-      <li>TOTP / HOTP / Steam Guard；支持二维码、截图、摄像头、批量粘贴、Aegis / 2FAS / Bitwarden / CSV 导入。</li>
-      <li>Argon2id + AES-256-GCM 加密保险库；每次改动实时写入加密备份与历史快照；支持恢复演练、差异预览、单账户恢复与 GFS 清理预览。</li>
-      <li>主密码、Windows Hello、一次性恢复密钥（使用后失效）、Shamir 恢复密钥分片、加密备忘与账户时间偏移 / 轮换提醒。</li>
-      <li>原生风格浅色 / 深色主题、隐私模式、防截屏、剪贴板自动清空、可选的本地 API（Bearer token）、局域网看码 PWA、浏览器扩展与 PowerShell 命令行。</li>
-      <li>可选的 WebDAV 加密备份上传；密码由 Windows DPAPI 保护。</li>
-    </ul>
-  </section>
+      <section id="features" class="section">
+        <div class="section-head">
+          <h2>一个窗口，管好所有两步验证</h2>
+          <p>TOTP、HOTP 与 Steam Guard 放在一起：本地加密、实时备份，还能从别的验证器直接搬过来。</p>
+        </div>
+        <div class="diff-grid">
+          <article class="card diff">
+            <span class="icon"><svg class="svg-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg></span>
+            <h3>多种验证方式</h3>
+            <p>
+              TOTP、HOTP 与 Steam Guard；支持 6–8 位、自定义周期、每个账户单独的时间偏移，
+              HOTP 可推进计数器，Steam 码按官方 5 位字母格式显示。
+            </p>
+          </article>
+          <article class="card diff">
+            <span class="icon"><svg class="svg-icon" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1" /><rect x="14" y="4" width="6" height="6" rx="1" /><rect x="4" y="14" width="6" height="6" rx="1" /><path d="M14 14h3v3h-3zM20 14v2M17 20h3" /></svg></span>
+            <h3>导入不折腾</h3>
+            <p>
+              二维码、截图、摄像头、拖拽、批量粘贴 otpauth 链接；支持 Aegis、2FAS、Bitwarden、
+              CSV 与 Google 验证器迁移二维码，添加时还能实时预览动态码。
+            </p>
+          </article>
+          <article class="card diff">
+            <span class="icon"><svg class="svg-icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6" /><path d="M15.5 15.5L20 20" /></svg></span>
+            <h3>找得快，改得省事</h3>
+            <p>
+              搜索语法（<code>is:unused</code>、<code>type:steam</code>）、智能分组胶囊、置顶与标签、
+              多选批量操作与撤销，<code>Ctrl+K</code> 命令面板直达任意功能。
+            </p>
+          </article>
+          <article class="card diff">
+            <span class="icon"><svg class="svg-icon" viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="13" rx="2" /><path d="M4 10h16M9 14h6" /></svg></span>
+            <h3>实时备份与快照</h3>
+            <p>
+              每次改动立即写入加密备份；历史快照、差异预览、单账户恢复、恢复演练、GFS 清理预览，
+              双击 <code>.2fa</code> 文件直接唤起恢复队列。
+            </p>
+          </article>
+          <article class="card diff">
+            <span class="icon"><svg class="svg-icon" viewBox="0 0 24 24"><path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6 9.5 4.25 4.25 0 0 0 7 18z" /></svg></span>
+            <h3>异地加密备份</h3>
+            <p>
+              WebDAV 与 S3 兼容对象存储（R2 / MinIO）定时上传，只传加密的 <code>.2fa</code>；
+              自动上传失败按退避重试，远端旧快照可保留最新 N 份。
+            </p>
+          </article>
+          <article class="card diff">
+            <span class="icon"><svg class="svg-icon" viewBox="0 0 24 24"><path d="M12 3l7 2.7v5.6c0 4.4-2.9 8.1-7 9.7-4.1-1.6-7-5.3-7-9.7V5.7z" /><path d="M9 12l2.2 2.2L15.5 10" /></svg></span>
+            <h3>Steam 工具箱</h3>
+            <p>
+              Steam Guard 动态码、账号登录添加（密码只直连官方接口，不落盘）、批准登录、
+              交易确认、移除令牌与转移手机令牌，都收在同一处。
+            </p>
+          </article>
+          <article class="card diff">
+            <span class="icon"><svg class="svg-icon" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2.5" /><path d="M12 18h.01" /></svg></span>
+            <h3>多种入口</h3>
+            <p>
+              浏览器扩展自动填充、PowerShell 命令行、只读令牌的本地 API、局域网 PWA 看码、
+              迷你悬浮窗与自定义热键，桌面之外也能用。
+            </p>
+          </article>
+          <article class="card diff">
+            <span class="icon"><svg class="svg-icon" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z" /><path d="M17 8.5a6 6 0 0 1 0 7" /></svg></span>
+            <h3>隐私细节</h3>
+            <p>
+              隐私模式遮码、防截屏、剪贴板仅清空本应用复制的内容并显示倒计时、自动锁定清除内存密钥，
+              离开电脑也不担心。
+            </p>
+          </article>
+          <article class="card diff">
+            <span class="icon"><svg class="svg-icon" viewBox="0 0 24 24"><path d="M12 3v18M5 8l7-5 7 5M5 16l7 5 7-5" /></svg></span>
+            <h3>界面自己定</h3>
+            <p>
+              浅色 / 深色双主题、列表密度、窗口置顶；二维码可导出 PNG 或 A4 打印恢复卡，
+              长内容用多帧动态二维码分享。
+            </p>
+          </article>
+        </div>
 
-  <section class="card">
-    <h2>已知限制与安全边界</h2>
-    <ul>
-      <li>主要面向 Windows；macOS / Linux 有 CI 交叉检查但未在本机实测。</li>
-      <li>FIDO2 / YubiKey、TPM 封装、Windows ARM64 原生安装包尚未提供；Steam 高级工具需要真实 Steam 账号验证。</li>
-      <li>本地 API / 局域网默认关闭；局域网看码为 HTTP，仅建议在可信私有局域网使用。</li>
-      <li>应用不收集任何遥测；主动联网仅限你主动触发的 Steam 登录、检查更新、时间检测与 WebDAV 上传。</li>
-    </ul>
-    <p class="muted">详见 <a href="../SECURITY.md">SECURITY.md</a> 与 <a href="threat-model.md">威胁模型</a>。</p>
-  </section>
+        <div class="two-up">
+          <article class="shot-card">
+            <div class="mock panel">
+              <div class="panel-head"><b>添加账户</b><span>边填边看当前动态码</span><em>本地加密</em></div>
+              <div class="mock-tabs">
+                <span class="on">手动输入</span><span>粘贴链接</span><span>二维码图片</span><span>摄像头</span><span>批量导入</span>
+              </div>
+              <div class="form-row">
+                <span class="form-label">服务名称</span>
+                <div class="form-value">GitHub</div>
+              </div>
+              <div class="form-row">
+                <span class="form-label">账户</span>
+                <div class="form-value">demo@example.com</div>
+              </div>
+              <div class="form-row">
+                <span class="form-label">密钥</span>
+                <div class="form-value secret"><span>•••• •••• •••• ••••</span><em>显示</em></div>
+              </div>
+              <div class="form-row">
+                <span class="form-label">分组标签</span>
+                <div class="form-value">工作 · #常用</div>
+              </div>
+              <div class="preview-row">
+                <div>
+                  <small>实时动态码预览 · 确认密钥正确后再保存</small>
+                  <b>492 817</b>
+                </div>
+                <div class="mock-ring"><svg viewBox="0 0 46 46"><circle class="ring-bg" cx="23" cy="23" r="19" /><circle class="ring-fg" cx="23" cy="23" r="19" /></svg><span>18</span></div>
+              </div>
+              <div class="panel-foot">
+                <span class="mock-ghost">取消</span>
+                <span class="mock-primary">添加账户</span>
+              </div>
+              <p class="panel-note">密钥只保存在本机加密保险库里，不会上传到任何服务器。</p>
+            </div>
+            <div class="shot-card-text">
+              <h3>添加账户</h3>
+              <p>扫码、贴截图、粘贴链接或手动填密钥；表单里实时显示当前动态码，填错密钥一眼就能发现。</p>
+            </div>
+          </article>
+          <article class="shot-card">
+            <div class="mock panel">
+              <div class="panel-head"><b>备份与恢复</b><span>每次改动实时写入</span><em>已加密</em></div>
+              <div class="b-status"><i></i>本地加密 · 刚刚备份（2 秒前）<em>额外目录已连接</em></div>
+              <div class="b-row">
+                <svg class="mi"><use href="#i-lock" /></svg>
+                <span><b>保险库文件</b><small>twofa.vault.2fa · 实时写入</small></span>
+                <span class="pill ok">已加密</span>
+              </div>
+              <div class="b-row">
+                <svg class="mi"><use href="#i-backup" /></svg>
+                <span><b>额外备份目录</b><small>OneDrive / TwoFA（示意）</small></span>
+                <span class="pill ok">已同步</span>
+              </div>
+              <div class="b-row">
+                <svg class="mi"><use href="#i-cloud" /></svg>
+                <span><b>异地加密备份</b><small>WebDAV / S3 · 只上传加密 .2fa</small></span>
+                <span class="pill soft">自动上传</span>
+              </div>
+              <div class="b-row">
+                <svg class="mi"><use href="#i-history" /></svg>
+                <span><b>定时自动快照</b><small>每 24 小时 · 保留最近多份</small></span>
+                <span class="pill ok">已开启</span>
+              </div>
+              <div class="b-snaps">
+                <div class="b-snaps-title"><span>历史快照</span><span>差异预览 / 单账户恢复</span></div>
+                <div class="snap-row">
+                  <span><b>今天 14:02</b><small>6 个账户 · 自动快照</small></span>
+                  <span class="snap-actions"><span class="mini-btn">差异预览</span><span class="mini-btn accent">恢复</span></span>
+                </div>
+                <div class="snap-row">
+                  <span><b>今天 09:30</b><small>6 个账户 · 手动备份</small></span>
+                  <span class="snap-actions"><span class="mini-btn">差异预览</span><span class="mini-btn accent">恢复</span></span>
+                </div>
+                <div class="snap-row">
+                  <span><b>昨天 22:15</b><small>5 个账户 · 改动前快照</small></span>
+                  <span class="snap-actions"><span class="mini-btn">差异预览</span><span class="mini-btn accent">恢复</span></span>
+                </div>
+              </div>
+              <div class="b-chips">
+                <span>单账户恢复</span><span>恢复演练</span><span>GFS 清理预览</span><span>Aegis / 2FAS 导出</span>
+              </div>
+            </div>
+            <div class="shot-card-text">
+              <h3>备份与恢复</h3>
+              <p>本机、云盘同步目录、WebDAV / S3 都是同一套加密格式；任意一份快照都能先看差异再恢复。</p>
+            </div>
+          </article>
+        </div>
+      </section>
 
-  <section class="card">
-    <h2>本版本说明</h2>
-    <pre>2026-12-15 未发布批次：
-- 敏感导出 / 销毁前重新验证主密码
-- 搜索语法增强 / 智能分组 / 命令面板 / 右键菜单 / 批量撤销
-- 快照清理预览、差异预览、单账户恢复、实际恢复演练、WebDAV 备份
-- 账户加密备忘、时间偏移、密钥轮换提醒、HOTP 推进 N 步
-- 浏览器扩展与 CLI 改为 Bearer 认证并增加子命令
-- 恢复密钥使用后失效、冷却状态持久化、配置损坏自愈、回滚检测</pre>
-  </section>
+      <section id="security" class="section">
+        <div class="section-head">
+          <h2>密钥不出这台电脑</h2>
+          <p>从解锁到备份全程本地加密；没有云端账号，不收集遥测，联网只发生在你主动开启的功能上。</p>
+        </div>
+        <div class="diff-grid">
+          <article class="card diff">
+            <span class="icon"><svg class="svg-icon" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="9.5" rx="2" /><path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5" /></svg></span>
+            <h3>本地加密</h3>
+            <p>
+              主密码经 Argon2id 派生，AES-256-GCM 加密保险库与备份；文件离开电脑前就是密文，
+              备份与保险库使用同一套格式。
+            </p>
+          </article>
+          <article class="card diff">
+            <span class="icon"><svg class="svg-icon" viewBox="0 0 24 24"><circle cx="8" cy="15" r="3.5" /><path d="M11 12l8-8M16 5h3v3" /></svg></span>
+            <h3>解锁与恢复</h3>
+            <p>
+              主密码、Windows Hello、一次性恢复密钥（使用后立即失效）、Shamir 分片；
+              忘记主密码时，可从任意历史快照（含旧密码）恢复单个账户。
+            </p>
+          </article>
+          <article class="card diff">
+            <span class="icon"><svg class="svg-icon" viewBox="0 0 24 24"><path d="M12 3l7 2.7v5.6c0 4.4-2.9 8.1-7 9.7-4.1-1.6-7-5.3-7-9.7V5.7z" /><path d="M9 12l2.2 2.2L15.5 10" /></svg></span>
+            <h3>破坏性操作强确认</h3>
+            <p>
+              明文导出、紧急销毁、Steam 移除等操作需要二次确认，部分还要重新输入主密码（sudo 窗口 2 分钟），
+              避免手滑。
+            </p>
+          </article>
+          <article class="card diff">
+            <span class="icon"><svg class="svg-icon" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" /><path d="M4 4l16 16" /></svg></span>
+            <h3>诱饵保险库</h3>
+            <p>
+              可创建独立密码的诱饵保险库：输入诱饵密码只看到诱饵内容，真实保险库、额外备份目录
+              与远程面板全部隐藏。
+            </p>
+          </article>
+          <article class="card diff">
+            <span class="icon"><svg class="svg-icon" viewBox="0 0 24 24"><path d="M12 3l7 2.7v5.6c0 4.4-2.9 8.1-7 9.7-4.1-1.6-7-5.3-7-9.7V5.7z" /></svg></span>
+            <h3>隐私与审计</h3>
+            <p>
+              隐私模式遮码、防截屏、剪贴板仅清空本应用复制的内容、自动锁定清除内存密钥；
+              操作记录带哈希链，篡改可被发现。
+            </p>
+          </article>
+          <article class="card diff">
+            <span class="icon"><svg class="svg-icon" viewBox="0 0 24 24"><path d="M8 6l-5 6 5 6M16 6l5 6-5 6M13.5 4l-3 16" /></svg></span>
+            <h3>开源可审计</h3>
+            <p>
+              客户端、浏览器扩展与命令行工具全部开源在 GitHub；没有混淆、没有遥测，
+              可以自己审计或从源码构建。
+            </p>
+          </article>
+        </div>
 
-  <footer>TwoFA 是本地工具，不提供云同步服务。请始终离线保存一份恢复卡与加密备份。</footer>
-</main>
-</body>
+        <div class="bound-box">
+          <div class="bound-copy">
+            <h2>只有这些时候才会联网</h2>
+            <p>
+              TwoFA 不收集遥测、没有云同步。除了你主动点开的操作，唯一自动联网的是启动后向 GitHub
+              检查更新（可在弹窗里跳过这个版本，或在「关于」里自填更新源）。
+            </p>
+            <ul class="check-list">
+              <li>Steam 登录、批准登录与交易确认只直连 Steam 官方接口，密码用后即弃、不写磁盘也不进日志。</li>
+              <li>检查更新只请求 <code>api.github.com/repos/kaynai1/twofa/releases/latest</code>，安装包校验 SHA256。</li>
+              <li>WebDAV / S3 只上传加密的 <code>.2fa</code> 文件，远端看不到任何明文。</li>
+              <li>本地 API 与局域网看码默认关闭，需令牌或 6 位配对码，仅允许私网来源，可开启电脑端确认。</li>
+            </ul>
+          </div>
+          <div class="bound-code">
+            <div class="code-head">联网边界</div>
+            <pre><code><span class="hl">steam</span>      → api.steampowered.com / steamcommunity.com
+<span class="hl">update</span>     → api.github.com/repos/kaynai1/twofa/releases/latest
+<span class="hl">webdav/s3</span>  → 你配置的远端地址，只存加密 .2fa
+<span class="hl">lan / api</span>  → 仅本机 / 私有局域网，默认关闭
+<span class="dim">其他</span>       → 不联网</code></pre>
+            <p class="bound-foot">应用内「安全」页可查看已配对设备、HTTPS 证书指纹，并一键踢出。</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="import" class="section">
+        <div class="section-head">
+          <h2>从别的验证器搬过来</h2>
+          <p>常见格式都能直接导入；导出同样齐全，换手机或换电脑都不锁死。</p>
+        </div>
+        <div class="grid">
+          <article class="card">
+            <span class="icon"><svg class="svg-icon" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14" /></svg></span>
+            <h3>从其他验证器导入</h3>
+            <div class="import-rows">
+              <div class="import-row"><b>Aegis / 2FAS</b><span>加密或明文 JSON 导出</span></div>
+              <div class="import-row"><b>Bitwarden</b><span>JSON 与 Bitwarden CSV</span></div>
+              <div class="import-row"><b>CSV 通用</b><span>LastPass / 1Password / 通用 CSV（多行引号、分号、制表符）</span></div>
+              <div class="import-row"><b>Google 验证器</b><span>迁移二维码 / 导出二维码</span></div>
+            </div>
+          </article>
+          <article class="card">
+            <span class="icon"><svg class="svg-icon" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1" /><rect x="14" y="4" width="6" height="6" rx="1" /><rect x="4" y="14" width="6" height="6" rx="1" /><path d="M14 14h3v3h-3zM20 14v2M17 20h3" /></svg></span>
+            <h3>扫码、截图、粘贴链接</h3>
+            <div class="import-rows">
+              <div class="import-row"><b>二维码</b><span>图片、摄像头、剪贴板读取、拖进窗口</span></div>
+              <div class="import-row"><b>链接</b><span>单个或批量粘贴 <code>otpauth://</code></span></div>
+              <div class="import-row"><b>多帧二维码</b><span>超过 600 字符自动分帧轮播与收帧</span></div>
+              <div class="import-row"><b>OCR 修正</b><span>识别结果可确认后再导入</span></div>
+            </div>
+          </article>
+          <article class="card">
+            <span class="icon"><svg class="svg-icon" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M5 21h14" /></svg></span>
+            <h3>导出与迁移</h3>
+            <div class="import-rows">
+              <div class="import-row"><b>加密备份</b><span><code>.2fa</code> 文件，保险库与备份同格式</span></div>
+              <div class="import-row"><b>加密分享</b><span>加密分享二维码（长内容多帧动态码）</span></div>
+              <div class="import-row"><b>Aegis / 2FAS</b><span>导出给其他验证器</span></div>
+              <div class="import-row"><b>打印</b><span>二维码 PNG 与 A4 恢复卡</span></div>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section id="start" class="section">
+        <div class="section-head">
+          <h2>三步开始</h2>
+          <p>不需要账号，不需要服务器；装好就能离线使用。</p>
+        </div>
+        <ol class="steps">
+          <li>
+            <div>
+              <h3>下载并安装</h3>
+              <p>Windows 安装包约 5.1 MB，双击按提示安装；也可以下载便携版，解压后直接运行。</p>
+            </div>
+          </li>
+          <li>
+            <div>
+              <h3>创建保险库</h3>
+              <p>
+                设置主密码，建议选一个 OneDrive 等云同步目录作为「额外备份目录」；创建后生成恢复密钥
+                或恢复卡，离线保存好。
+              </p>
+            </div>
+          </li>
+          <li>
+            <div>
+              <h3>添加第一个账户</h3>
+              <p>
+                扫描二维码、贴一张截图、粘贴 <code>otpauth://</code> 链接，或从其他验证器导入。
+                之后每次改动都会实时写入本机与额外目录的加密备份。
+              </p>
+            </div>
+          </li>
+        </ol>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="footer-inner">
+        <div class="footer-brand">
+          <svg class="mark small" viewBox="0 0 64 64" aria-hidden="true">
+            <rect width="64" height="64" rx="18" fill="#ff3b5c" />
+            <path d="M15 27v10M24 21v22M32 15v34M40 22v20M49 27v10" />
+          </svg>
+          <span>TwoFA</span>
+        </div>
+        <div class="footer-links">
+          <a href="https://github.com/kaynai1/twofa" rel="noreferrer">GitHub</a>
+          <a href="download/">下载</a>
+          <a href="https://github.com/kaynai1/twofa/blob/main/README.md" rel="noreferrer">README</a>
+          <a href="https://github.com/kaynai1/twofa/blob/main/CHANGELOG.md" rel="noreferrer">更新日志</a>
+          <a href="https://github.com/kaynai1/twofa/blob/main/SECURITY.md" rel="noreferrer">安全策略</a>
+        </div>
+        <p class="footer-meta">MIT License · QQ 群 128906393 · xqtban@88.com</p>
+      </div>
+    </footer>
+  </body>
 </html>

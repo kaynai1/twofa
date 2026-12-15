@@ -3,7 +3,7 @@
 <package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
   <metadata>
     <id>twofa-local</id>
-    <version>0.1.1</version>
+    <version>0.1.2</version>
     <title>TwoFA 本地 2FA 验证器</title>
     <authors>TwoFA</authors>
     <projectUrl>https://github.com/kaynai1/twofa</projectUrl>

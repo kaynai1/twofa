@@ -1,5 +1,12 @@
 # 更新日志
 
+## 0.1.2 — 2026-12-15
+
+- **修复 Steam 连接不稳定**：Steam 登录、令牌添加与 Steam 工具请求现在自动读取 Windows 系统代理（加速器 / 系统代理设置），并在超时、连接被重置、网关返回异常内容时自动重试（超时重试 2 次，连接失败最多 3 次）；若走代理失败会自动改走直连再试一次，避免残留的失效代理导致完全连不上。错误提示会说明已自动重试。
+- 新增单测 `steam::tests::parses_windows_proxy_server_values`。
+- 新增官网（`docs/`）：首页与下载页沿用 ScreenWall 官网的浅色极光风格，界面示意全部用纯 CSS / SVG 绘制，不含真实截图；发布流程改为推 `v*` 标签由 GitHub Actions 自动构建并发布。
+- 版本号 0.1.1 → 0.1.2。
+
 ## 0.1.1 — 2026-12-15
 
 - **内置 GitHub 更新源**：更新检查默认走 `https://api.github.com/repos/kaynai1/twofa/releases/latest`，失败时退回 `releases/latest/download/latest.json`；「关于 → 检查更新」里的更新源地址留空即用内置源，填写则覆盖。

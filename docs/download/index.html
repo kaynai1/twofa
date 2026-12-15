@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>下载 TwoFA · 验证码只留在你自己的电脑上</title>
+    <meta
+      name="description"
+      content="下载 TwoFA：Windows 安装版与便携版，纯本地运行的 2FA 验证器，支持 TOTP、HOTP 与 Steam Guard。免费开源。"
+    />
+    <meta name="theme-color" content="#fbf6f7" />
+    <meta name="color-scheme" content="light" />
+    <link rel="icon" type="image/png" href="../assets/icon-192.png" />
+    <link rel="apple-touch-icon" href="../assets/icon-192.png" />
+    <link rel="stylesheet" href="../site.css?v=20261215" />
+  </head>
+  <body>
+    <header class="nav">
+      <div class="nav-inner">
+        <a class="brand" href="../">
+          <svg class="mark" viewBox="0 0 64 64" aria-hidden="true">
+            <rect width="64" height="64" rx="18" fill="#ff3b5c" />
+            <path d="M15 27v10M24 21v22M32 15v34M40 22v20M49 27v10" />
+          </svg>
+          <span>TwoFA</span>
+        </a>
+        <nav class="links">
+          <a href="../#features">功能</a>
+          <a href="../#security">安全</a>
+          <a href="./">下载</a>
+          <a class="github" href="https://github.com/kaynai1/twofa" rel="noreferrer">GitHub</a>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <section class="dl-hero">
+        <h1>下载 TwoFA</h1>
+        <p class="dl-sub">选择适合你的方式。安装包下载后双击运行；也可以解压便携版直接使用。</p>
+        <p class="dl-version">
+          最新版本 0.1.1 · 2026-12-15 发布 ·
+          <a href="https://github.com/kaynai1/twofa/releases/tag/v0.1.1" rel="noreferrer">这一版更新了什么</a>
+        </p>
+
+        <div class="dl-primary-grid">
+          <div class="dl-primary">
+            <span class="dl-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2" y="3" width="20" height="14" rx="2" />
+                <path d="M8 21h8" />
+                <path d="M12 17v4" />
+              </svg>
+            </span>
+            <p class="dl-fit">适合日常使用</p>
+            <h2>Windows 安装版</h2>
+            <p>
+              适用于 64 位 Windows 10 / 11（需要 WebView2，Win11 自带，Win10 首次启动时自动引导安装）。
+              安装包未做代码签名，第一次打开如果出现蓝色提示，点「更多信息」→「仍要运行」。
+            </p>
+            <a
+              class="dl-btn"
+              href="https://github.com/kaynai1/twofa/releases/download/v0.1.1/TwoFA_0.1.1_x64-setup.exe"
+              rel="noreferrer"
+            >
+              <span>下载安装程序</span>
+              <span class="size">5.1 MB</span>
+            </a>
+          </div>
+          <div class="dl-primary">
+            <span class="dl-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 8l-9-5-9 5v8l9 5 9-5V8z" />
+                <path d="M3.3 8L12 13l8.7-5" />
+                <path d="M12 13v9" />
+              </svg>
+            </span>
+            <p class="dl-fit">免安装</p>
+            <h2>Windows 便携版</h2>
+            <p>
+              解压即用，不写安装目录；压缩包里含 <code>twofa.exe</code>、浏览器扩展、README 与更新日志，
+              适合放在 U 盘或临时使用。
+            </p>
+            <a
+              class="dl-btn"
+              href="https://github.com/kaynai1/twofa/releases/download/v0.1.1/TwoFA-portable-0.1.1.zip"
+              rel="noreferrer"
+            >
+              <span>下载便携版</span>
+              <span class="size">7.0 MB</span>
+            </a>
+          </div>
+        </div>
+
+        <div class="dl-warn">
+          安装包尚未做代码签名（没有证书）。请先核对下方的 SHA256 再运行；也可以从 GitHub 源码自行构建。
+          应用内「关于 → 检查更新」下载的更新包同样会校验 SHA256，不匹配会自动删除并报错。
+        </div>
+
+        <p class="dl-others-title">其他方式与校验</p>
+        <div class="dl-grid">
+          <div class="dl-card">
+            <h3>校验与历史版本</h3>
+            <p>安装包与便携包由 <code>scripts/release.ps1</code> 生成；客户端启动时也会自动检查更新。</p>
+            <div class="dl-rows">
+              <div class="sha-box">
+                <span>安装包 SHA256（TwoFA_0.1.1_x64-setup.exe）</span>
+                <code>6acd685ddff6e7fcfe23ed5a4bbade8e99c2d160b1e8af94be6450820560dfc5</code>
+                <button
+                  class="copy-btn"
+                  type="button"
+                  data-copy="6acd685ddff6e7fcfe23ed5a4bbade8e99c2d160b1e8af94be6450820560dfc5"
+                >复制 SHA256</button>
+              </div>
+              <a class="dl-row" href="https://github.com/kaynai1/twofa/releases" rel="noreferrer">
+                <span>全部版本</span>
+                <small>GitHub Releases</small>
+              </a>
+              <a class="dl-row" href="https://github.com/kaynai1/twofa/releases/latest" rel="noreferrer">
+                <span>下载页</span>
+                <small>Releases · 最新</small>
+              </a>
+              <a class="dl-row" href="https://github.com/kaynai1/twofa/blob/main/CHANGELOG.md" rel="noreferrer">
+                <span>更新日志</span>
+                <small>CHANGELOG.md</small>
+              </a>
+              <a class="dl-row" href="https://github.com/kaynai1/twofa" rel="noreferrer">
+                <span>源代码</span>
+                <small>GitHub</small>
+              </a>
+            </div>
+          </div>
+
+          <div class="dl-card">
+            <h3>其他入口</h3>
+            <p>桌面端之外，还有这些方式可以查看动态码或接入自动化。</p>
+            <div class="dl-rows">
+              <a class="dl-row" href="https://github.com/kaynai1/twofa/tree/main/browser-extension" rel="noreferrer">
+                <span>浏览器扩展</span>
+                <small>Chrome / Edge / Firefox 109+</small>
+              </a>
+              <a class="dl-row" href="https://github.com/kaynai1/twofa/blob/main/scripts/twofa-cli.ps1" rel="noreferrer">
+                <span>PowerShell 命令行</span>
+                <small>codes / status / lock / backup-now</small>
+              </a>
+              <a class="dl-row" href="https://github.com/kaynai1/twofa/blob/main/README.md" rel="noreferrer">
+                <span>局域网看码 PWA</span>
+                <small>安全页开启 · 仅私有网络</small>
+              </a>
+              <a class="dl-row" href="https://github.com/kaynai1/twofa/blob/main/README.md" rel="noreferrer">
+                <span>自动更新</span>
+                <small>GitHub Releases · 校验 SHA256</small>
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <p class="dl-note">
+          安装后，TwoFA 会在启动时自动检查新版本并弹窗提示下载（可跳过该版本）。全部版本与更新日志都在
+          <a href="https://github.com/kaynai1/twofa/releases" rel="noreferrer">GitHub Releases</a>。
+          已有备份？安装后双击 <code>.2fa</code> 文件，或在解锁页选择「从备份文件恢复」。
+        </p>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="footer-inner">
+        <div class="footer-brand">
+          <svg class="mark small" viewBox="0 0 64 64" aria-hidden="true">
+            <rect width="64" height="64" rx="18" fill="#ff3b5c" />
+            <path d="M15 27v10M24 21v22M32 15v34M40 22v20M49 27v10" />
+          </svg>
+          <span>TwoFA</span>
+        </div>
+        <div class="footer-links">
+          <a href="https://github.com/kaynai1/twofa" rel="noreferrer">GitHub</a>
+          <a href="../">首页</a>
+          <a href="https://github.com/kaynai1/twofa/blob/main/README.md" rel="noreferrer">README</a>
+          <a href="https://github.com/kaynai1/twofa/blob/main/SECURITY.md" rel="noreferrer">安全策略</a>
+        </div>
+        <p class="footer-meta">MIT License · QQ 群 128906393 · xqtban@88.com</p>
+      </div>
+    </footer>
+    <script>
+      document.querySelectorAll("[data-copy]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var text = btn.getAttribute("data-copy");
+          function done() {
+            btn.textContent = "已复制";
+            btn.classList.add("done");
+            window.setTimeout(function () {
+              btn.textContent = "复制 SHA256";
+              btn.classList.remove("done");
+            }, 1600);
+          }
+          if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(text).then(done, fallback);
+          } else {
+            fallback();
+          }
+          function fallback() {
+            var ta = document.createElement("textarea");
+            ta.value = text;
+            ta.setAttribute("readonly", "");
+            ta.style.position = "fixed";
+            ta.style.opacity = "0";
+            document.body.appendChild(ta);
+            ta.select();
+            try { document.execCommand("copy"); done(); } catch (e) {}
+            ta.remove();
+          }
+        });
+      });
+    </script>
+  </body>
+</html>

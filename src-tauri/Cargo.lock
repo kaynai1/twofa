@@ -5009,9 +5009,10 @@ checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
 
 [[package]]
 name = "twofa"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "aes-gcm",
+ "anyhow",
  "arboard",
  "argon2",
  "base64 0.22.1",
@@ -5019,6 +5020,7 @@ dependencies = [
  "data-encoding",
  "hmac",
  "image",
+ "protobuf",
  "rand 0.8.8",
  "rcgen",
  "reqwest 0.12.28",

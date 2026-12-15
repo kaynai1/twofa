@@ -1,6 +1,6 @@
 [package]
 name = "twofa"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 description = "本地 2FA（TOTP）验证器，加密存储并自动备份"
 authors = ["kaynai"]
@@ -27,6 +27,8 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 rqrr = "0.11"
 arboard = { version = "3", default-features = false, features = ["image-data"] }
 steamguard = "0.19.0"
+anyhow = "1"
+protobuf = "3"
 reqwest = { version = "0.12.28", default-features = false, features = ["blocking", "rustls-tls", "gzip"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-pemfile = "2"

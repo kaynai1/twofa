@@ -21,9 +21,11 @@ use steamguard::protobufs::steammessages_auth_steamclient::{
     EAuthTokenPlatformType,
 };
 use steamguard::refresher::TokenRefresher;
-use steamguard::steamapi::{AuthenticationClient, EResult};
+use steamguard::steamapi::{
+    ApiRequest, ApiResponse, AuthenticationClient, BuildableRequest, EResult,
+};
 use steamguard::token::{Tokens, TwoFactorSecret};
-use steamguard::transport::{TransportError, WebApiTransport};
+use steamguard::transport::{Transport, TransportError, WebApiTransport};
 use steamguard::{
     AccountLinkError, Confirmer, ConfirmerError, ConfirmationId, ExposeSecret,
     FinalizeLinkError, LoginApprover, SteamGuardAccount,
@@ -55,11 +57,11 @@ enum SteamFlow {
     AwaitConfirm(PendingAuth),
     AwaitTokens(PendingAuth),
     AwaitEmailLink {
-        linker: AccountLinker<WebApiTransport>,
+        linker: AccountLinker<SteamTransport>,
         account_name: String,
     },
     AwaitFinalize {
-        linker: AccountLinker<WebApiTransport>,
+        linker: AccountLinker<SteamTransport>,
         account: Box<SteamGuardAccount>,
         server_time: u64,
         confirm_type: String,
@@ -144,23 +146,213 @@ pub struct SteamAddResult {
     report: BackupReport,
 }
 
-fn build_transport() -> Result<WebApiTransport, String> {
-    let client = reqwest::blocking::Client::builder()
+/// 带重试与代理回退的 Steam 传输层。
+///
+/// 国内网络访问 api.steampowered.com 经常偶发超时或连接被重置：
+/// - 优先使用系统代理（加速器 / 系统代理设置写在注册表里，reqwest 默认不读）；
+/// - 连接失败、超时、网关返回异常内容时自动重试；
+/// - 主通道（代理）网络失败时再直连试一次，避免残留的失效代理导致完全连不上。
+#[derive(Clone)]
+struct SteamTransport {
+    primary: WebApiTransport,
+    direct: Option<WebApiTransport>,
+}
+
+impl SteamTransport {
+    fn send_with_retry<Req, Res>(
+        transport: &WebApiTransport,
+        req: &ApiRequest<Req>,
+    ) -> Result<ApiResponse<Res>, TransportError>
+    where
+        Req: BuildableRequest + protobuf::MessageFull,
+        Res: protobuf::MessageFull,
+    {
+        let mut attempt = 1usize;
+        loop {
+            match transport.send_request(req.clone()) {
+                Ok(resp) => return Ok(resp),
+                Err(err) => {
+                    if attempt >= retry_attempts(&err) {
+                        return Err(err);
+                    }
+                    std::thread::sleep(Duration::from_millis(500 * attempt as u64));
+                    attempt += 1;
+                }
+            }
+        }
+    }
+}
+
+fn retry_attempts(err: &TransportError) -> usize {
+    match err {
+        TransportError::NetworkFailure(re) => {
+            if re.is_timeout() {
+                2
+            } else if re.is_connect() || re.is_request() || re.is_body() {
+                3
+            } else {
+                1
+            }
+        }
+        // 网关偶发返回 5xx 或非 protobuf 页面时再试一次。
+        TransportError::ProtobufError(_) => 2,
+        _ => 1,
+    }
+}
+
+fn is_network_ish(err: &TransportError) -> bool {
+    matches!(
+        err,
+        TransportError::NetworkFailure(_) | TransportError::ProtobufError(_)
+    )
+}
+
+impl Transport for SteamTransport {
+    fn send_request<Req: BuildableRequest + protobuf::MessageFull, Res: protobuf::MessageFull>(
+        &self,
+        req: ApiRequest<Req>,
+    ) -> Result<ApiResponse<Res>, TransportError> {
+        match Self::send_with_retry(&self.primary, &req) {
+            Ok(resp) => Ok(resp),
+            Err(primary_err) => {
+                if let Some(direct) = &self.direct {
+                    if is_network_ish(&primary_err) {
+                        if let Ok(resp) = Self::send_with_retry(direct, &req) {
+                            return Ok(resp);
+                        }
+                    }
+                }
+                Err(primary_err)
+            }
+        }
+    }
+
+    fn close(&mut self) {
+        self.primary.close();
+        if let Some(direct) = &mut self.direct {
+            direct.close();
+        }
+    }
+
+    fn innner_http_client(&self) -> anyhow::Result<reqwest::blocking::Client> {
+        self.primary.innner_http_client()
+    }
+}
+
+/// 读取 Windows 系统代理地址（加速器或系统代理设置会写到 IE 设置）。
+#[cfg(windows)]
+fn system_proxy_url() -> Option<String> {
+    use winreg::enums::HKEY_CURRENT_USER;
+    use winreg::RegKey;
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let key = hkcu
+        .open_subkey("Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings")
+        .ok()?;
+    let enabled: u32 = key.get_value("ProxyEnable").unwrap_or(0);
+    if enabled == 0 {
+        return None;
+    }
+    let server: String = key.get_value("ProxyServer").unwrap_or_default();
+    normalize_proxy_server(&server)
+}
+
+#[cfg(not(windows))]
+fn system_proxy_url() -> Option<String> {
+    None
+}
+
+/// ProxyServer 可能是 `127.0.0.1:7890`，也可能是
+/// `http=127.0.0.1:7890;https=127.0.0.1:7890;socks=127.0.0.1:7891`。
+/// 只接受 HTTP 代理（reqwest 未启用 socks 特性），地址统一成 http://host:port。
+fn normalize_proxy_server(server: &str) -> Option<String> {
+    let raw = server.trim();
+    if raw.is_empty() {
+        return None;
+    }
+    let chosen = if raw.contains('=') {
+        let mut picked: Option<&str> = None;
+        for part in raw.split(';') {
+            let Some((scheme, addr)) = part.split_once('=') else {
+                continue;
+            };
+            let scheme = scheme.trim().to_ascii_lowercase();
+            let addr = addr.trim();
+            if addr.is_empty() {
+                continue;
+            }
+            if scheme == "https" {
+                picked = Some(addr);
+                break;
+            }
+            if scheme == "http" && picked.is_none() {
+                picked = Some(addr);
+            }
+        }
+        picked?
+    } else {
+        raw
+    };
+    let lower = chosen.to_ascii_lowercase();
+    if lower.starts_with("socks") {
+        return None;
+    }
+    if chosen.contains("://") {
+        Some(chosen.to_string())
+    } else {
+        Some(format!("http://{chosen}"))
+    }
+}
+
+fn env_proxy_configured() -> bool {
+    [
+        "HTTPS_PROXY",
+        "https_proxy",
+        "HTTP_PROXY",
+        "http_proxy",
+        "ALL_PROXY",
+        "all_proxy",
+    ]
+    .iter()
+    .any(|k| std::env::var_os(k).map(|v| !v.is_empty()).unwrap_or(false))
+}
+
+fn build_client(proxy: Option<&str>, no_proxy: bool) -> Result<reqwest::blocking::Client, String> {
+    let mut builder = reqwest::blocking::Client::builder()
         .user_agent(format!("TwoFA/{} (Windows)", env!("CARGO_PKG_VERSION")))
-        .connect_timeout(Duration::from_secs(10))
-        .timeout(Duration::from_secs(25))
+        .connect_timeout(Duration::from_secs(8))
+        .timeout(Duration::from_secs(20));
+    if no_proxy {
+        builder = builder.no_proxy();
+    } else if let Some(proxy) = proxy {
+        if let Ok(p) = reqwest::Proxy::all(proxy) {
+            builder = builder.proxy(p);
+        }
+    }
+    builder
         .build()
-        .map_err(|_| "无法初始化网络客户端".to_string())?;
-    Ok(WebApiTransport::new(client))
+        .map_err(|_| "无法初始化网络客户端".to_string())
+}
+
+fn build_transport() -> Result<SteamTransport, String> {
+    let proxy = system_proxy_url();
+    let primary = WebApiTransport::new(build_client(proxy.as_deref(), false)?);
+    let direct = if proxy.is_some() || env_proxy_configured() {
+        Some(WebApiTransport::new(build_client(None, true)?))
+    } else {
+        None
+    };
+    Ok(SteamTransport { primary, direct })
 }
 
 fn map_transport(e: TransportError) -> String {
     match e {
         TransportError::NetworkFailure(ref re) => {
             if re.is_timeout() {
-                "连接 Steam 服务器超时，请检查网络或代理后重试".into()
+                "连接 Steam 服务器超时，已自动重试仍未成功；请确认网络或 Steam 加速器正常后重试"
+                    .into()
             } else if re.is_connect() {
-                "无法连接 Steam 服务器（api.steampowered.com），请检查网络或代理".into()
+                "无法连接 Steam 服务器（api.steampowered.com），已自动重试；请检查网络或加速器"
+                    .into()
             } else {
                 "与 Steam 服务器通信失败，请检查网络后重试".into()
             }
@@ -293,7 +485,7 @@ enum LinkOutcome {
 }
 
 /// 用已获取的登录令牌调用 AddAuthenticator。
-fn try_link(linker: &mut AccountLinker<WebApiTransport>) -> Result<LinkOutcome, String> {
+fn try_link(linker: &mut AccountLinker<SteamTransport>) -> Result<LinkOutcome, String> {
     match linker.link() {
         Ok(link) => {
             let server_time = link.server_time();
@@ -830,7 +1022,7 @@ pub async fn steam_link_finalize(
             }
         };
         let restore = |st: &SteamState,
-                       linker: AccountLinker<WebApiTransport>,
+                       linker: AccountLinker<SteamTransport>,
                        account: Box<SteamGuardAccount>,
                        server_time: u64,
                        confirm_type: &str,
@@ -1089,7 +1281,8 @@ fn map_confirmer_error(e: ConfirmerError) -> String {
         ConfirmerError::InvalidTokens => "Steam 登录会话已失效，请重新登录".into(),
         ConfirmerError::NetworkFailure(re) => {
             if re.is_timeout() {
-                "连接 Steam 超时，请检查网络或代理后重试".into()
+                "连接 Steam 超时，已自动重试仍未成功；请确认网络或 Steam 加速器正常后重试"
+                    .into()
             } else {
                 "与 Steam 通信失败，请检查网络后重试".into()
             }
@@ -1610,5 +1803,28 @@ mod tests {
         assert_eq!(guard_type_for("email_confirmation"), None);
         assert!(eref_msg(EResult::InvalidPassword).contains("密码"));
         assert!(link_error_message(AccountLinkError::AuthenticatorPresent).contains("已经绑定"));
+    }
+
+    #[test]
+    fn parses_windows_proxy_server_values() {
+        assert_eq!(
+            normalize_proxy_server("127.0.0.1:7890").as_deref(),
+            Some("http://127.0.0.1:7890")
+        );
+        assert_eq!(
+            normalize_proxy_server("http=127.0.0.1:7890;https=127.0.0.1:7891;socks=127.0.0.1:7892")
+                .as_deref(),
+            Some("http://127.0.0.1:7891")
+        );
+        assert_eq!(
+            normalize_proxy_server("http=127.0.0.1:7890").as_deref(),
+            Some("http://127.0.0.1:7890")
+        );
+        assert_eq!(normalize_proxy_server("socks=127.0.0.1:1080"), None);
+        assert_eq!(normalize_proxy_server("  "), None);
+        assert_eq!(
+            normalize_proxy_server("http://proxy.local:8080").as_deref(),
+            Some("http://proxy.local:8080")
+        );
     }
 }
