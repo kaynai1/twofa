@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "TwoFA 自动填充",
+  "version": "0.2.0",
+  "description": "从本机 TwoFA 的本地 API（127.0.0.1，Authorization Bearer）读取当前动态码并填入登录页的一次性验证码输入框。",
+  "permissions": [
+    "storage",
+    "activeTab",
+    "scripting",
+    "clipboardWrite",
+    "tabs"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*",
+    "http://localhost/*"
+  ],
+  "action": {
+    "default_title": "TwoFA 自动填充",
+    "default_popup": "popup.html"
+  },
+  "options_page": "options.html",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "twofa-autofill@local",
+      "strict_min_version": "109.0"
+    }
+  }
+}

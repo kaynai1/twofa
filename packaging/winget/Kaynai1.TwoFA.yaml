@@ -1,0 +1,15 @@
+# winget 清单模板（发布时填写 Version / InstallerSha256 / InstallerUrl 后提交到 winget-pkgs）
+PackageIdentifier: Kaynai1.TwoFA
+PackageVersion: 0.1.1
+PackageLocale: zh-CN
+Publisher: TwoFA
+PackageName: TwoFA
+License: MIT
+ShortDescription: 本地运行的 2FA 两步验证器（TOTP / HOTP / Steam Guard），加密保险库与实时加密备份。
+Installers:
+  - Architecture: x64
+    InstallerType: nullsoft
+    InstallerUrl: https://github.com/kaynai1/twofa/releases/download/v0.1.1/TwoFA_0.1.1_x64-setup.exe
+    InstallerSha256: REPLACE_WITH_SHA256
+ManifestType: singleton
+ManifestVersion: 1.6.0

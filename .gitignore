@@ -1,0 +1,26 @@
+# Rust / Tauri 构建产物
+/src-tauri/target/
+/src-tauri/gen/schemas/
+
+# 本机运行时文件
+/twofa.exe
+/uninstall.exe
+/.test-appdata/
+/.test-pid
+/.empty-appdata/
+/.build.log
+/.ui.log
+/.refs/
+/.ui-check*.png
+/.ui-empty.png
+
+# 发布产物（用 scripts/release.ps1 生成，不入库）
+/dist/
+
+# 编辑器与系统文件
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+desktop.ini
+.DS_Store

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TwoFA — 本地 2FA 验证器</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif; color: #17171a; background: #f6f6f8; line-height: 1.65; }
+  main { max-width: 880px; margin: 0 auto; padding: 48px 20px 72px; }
+  header { display: flex; align-items: center; gap: 16px; margin-bottom: 28px; }
+  .logo { width: 56px; height: 56px; border-radius: 16px; background: #ff3b5c; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 22px; }
+  h1 { margin: 0; font-size: 30px; }
+  .sub { color: #666; margin: 2px 0 0; }
+  .card { background: #fff; border: 1px solid #e7e7ee; border-radius: 18px; padding: 22px 24px; margin: 16px 0; box-shadow: 0 6px 20px rgba(20, 20, 40, .04); }
+  h2 { font-size: 18px; margin: 0 0 10px; }
+  code, pre { font-family: ui-monospace, Consolas, monospace; }
+  pre { background: #f2f2f6; border-radius: 12px; padding: 12px 14px; overflow: auto; font-size: 12.5px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  .btn { display: inline-block; padding: 10px 18px; border-radius: 999px; background: #ff3b5c; color: #fff; text-decoration: none; font-weight: 600; }
+  .btn.secondary { background: #fff; color: #17171a; border: 1px solid #ddd; }
+  .muted { color: #666; font-size: 13.5px; }
+  ul { padding-left: 20px; margin: 8px 0; }
+  .tag { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #ffe8ed; color: #b00028; margin-right: 6px; }
+  footer { margin-top: 28px; color: #888; font-size: 12.5px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="logo">2FA</div>
+    <div>
+      <h1>TwoFA — 本地 2FA 验证器</h1>
+      <p class="sub">纯本地运行的 Windows 桌面验证器：密钥只在本机加密保存，每次改动实时写入加密备份。</p>
+    </div>
+  </header>
+
+  <section class="card">
+    <h2>下载</h2>
+    <p><span class="tag">最新版本</span><strong id="version">v0.1.1</strong> · Windows 10/11 x64 · 需要 WebView2</p>
+    <div class="grid">
+      <div>
+        <strong>安装包</strong>
+        <p class="muted" id="installer">TwoFA_0.1.1_x64-setup.exe</p>
+        <a class="btn" href="https://github.com/kaynai1/screenwall/releases" rel="noreferrer">前往发布页下载</a>
+      </div>
+      <div>
+        <strong>校验信息</strong>
+        <p class="muted">大小：<span id="size">发布时填写</span><br>SHA256：</p>
+        <pre id="sha256">发布时由 scripts/sign-release.ps1 / CI 生成后填写</pre>
+      </div>
+    </div>
+    <p class="muted">当前安装包默认未做代码签名（没有证书）。请核对 SHA256 后再运行；也可以自行构建。</p>
+  </section>
+
+  <section class="card">
+    <h2>主要功能</h2>
+    <ul>
+      <li>TOTP / HOTP / Steam Guard；支持二维码、截图、摄像头、批量粘贴、Aegis / 2FAS / Bitwarden / CSV 导入。</li>
+      <li>Argon2id + AES-256-GCM 加密保险库；每次改动实时写入加密备份与历史快照；支持恢复演练、差异预览、单账户恢复与 GFS 清理预览。</li>
+      <li>主密码、Windows Hello、一次性恢复密钥（使用后失效）、Shamir 恢复密钥分片、加密备忘与账户时间偏移 / 轮换提醒。</li>
+      <li>原生风格浅色 / 深色主题、隐私模式、防截屏、剪贴板自动清空、可选的本地 API（Bearer token）、局域网看码 PWA、浏览器扩展与 PowerShell 命令行。</li>
+      <li>可选的 WebDAV 加密备份上传；密码由 Windows DPAPI 保护。</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>已知限制与安全边界</h2>
+    <ul>
+      <li>主要面向 Windows；macOS / Linux 有 CI 交叉检查但未在本机实测。</li>
+      <li>FIDO2 / YubiKey、TPM 封装、Windows ARM64 原生安装包尚未提供；Steam 高级工具需要真实 Steam 账号验证。</li>
+      <li>本地 API / 局域网默认关闭；局域网看码为 HTTP，仅建议在可信私有局域网使用。</li>
+      <li>应用不收集任何遥测；主动联网仅限你主动触发的 Steam 登录、检查更新、时间检测与 WebDAV 上传。</li>
+    </ul>
+    <p class="muted">详见 <a href="../SECURITY.md">SECURITY.md</a> 与 <a href="threat-model.md">威胁模型</a>。</p>
+  </section>
+
+  <section class="card">
+    <h2>本版本说明</h2>
+    <pre>2026-12-15 未发布批次：
+- 敏感导出 / 销毁前重新验证主密码
+- 搜索语法增强 / 智能分组 / 命令面板 / 右键菜单 / 批量撤销
+- 快照清理预览、差异预览、单账户恢复、实际恢复演练、WebDAV 备份
+- 账户加密备忘、时间偏移、密钥轮换提醒、HOTP 推进 N 步
+- 浏览器扩展与 CLI 改为 Bearer 认证并增加子命令
+- 恢复密钥使用后失效、冷却状态持久化、配置损坏自愈、回滚检测</pre>
+  </section>
+
+  <footer>TwoFA 是本地工具，不提供云同步服务。请始终离线保存一份恢复卡与加密备份。</footer>
+</main>
+</body>
+</html>

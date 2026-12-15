@@ -1,0 +1,59 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "TwoFA",
+  "version": "0.1.1",
+  "identifier": "com.twofa.app",
+  "build": {
+    "frontendDist": "../ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "TwoFA — 本地 2FA 验证器",
+        "width": 1080,
+        "height": 720,
+        "minWidth": 900,
+        "minHeight": 600,
+        "resizable": true,
+        "decorations": false,
+        "shadow": true,
+        "center": true,
+        "backgroundColor": "#0b0f17"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost https://ipc.localhost; media-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ],
+    "publisher": "kaynai",
+    "fileAssociations": [
+      {
+        "ext": ["2fa"],
+        "name": "TwoFA 加密备份",
+        "description": "TwoFA 加密保险库 / 备份文件",
+        "role": "Editor"
+      }
+    ],
+    "shortDescription": "本地 2FA 验证器",
+    "longDescription": "纯本地运行的 TOTP 两步验证器：主密码加密存储、实时自动备份、可从备份文件恢复到新电脑。",
+    "category": "Utility",
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["SimpChinese"],
+        "displayLanguageSelector": false
+      }
+    }
+  }
+}

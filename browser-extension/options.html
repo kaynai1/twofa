@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><title>TwoFA 自动填充设置</title>
+<style>
+body{font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;background:#f5f5f7;color:#17171a;margin:0;padding:24px}
+main{max-width:440px;margin:0 auto;background:#fff;border-radius:16px;padding:20px;box-shadow:0 2px 10px rgba(0,0,0,.06)}
+h1{font-size:18px;margin:0 0 6px}p{color:#666;font-size:13px;line-height:1.6}
+label{display:block;font-size:13px;margin:14px 0 4px;font-weight:600}
+input{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #e2e2e7;border-radius:10px;font-size:14px}
+button{margin-top:16px;width:100%;padding:11px;border:0;border-radius:10px;background:#ff3b5c;color:#fff;font-size:14px;font-weight:600;cursor:pointer}
+#msg{margin-top:10px;font-size:13px;color:#178a4c}#msg.bad{color:#d92c20}
+</style></head>
+<body><main>
+<h1>TwoFA 自动填充</h1>
+<p>在 TwoFA 的「安全 → 本地 API 与局域网」中启用本地 API 并复制<strong>只读令牌</strong>（仅能读取动态码，推荐给扩展）或管理令牌。扩展只会请求 127.0.0.1，不会把令牌或验证码发送到任何其他服务器。</p>
+<label for="url">本地 API 地址</label>
+<input id="url" placeholder="http://127.0.0.1:17632">
+<label for="token">API 令牌</label>
+<input id="token" type="password" placeholder="在 TwoFA 安全页复制的只读 / 管理令牌">
+<button id="save">保存并测试连接</button>
+<div id="msg"></div>
+</main>
+<script src="options.js"></script>
+</body></html>

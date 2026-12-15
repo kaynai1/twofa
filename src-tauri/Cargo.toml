@@ -1,0 +1,46 @@
+[package]
+name = "twofa"
+version = "0.1.1"
+edition = "2021"
+description = "本地 2FA（TOTP）验证器，加密存储并自动备份"
+authors = ["kaynai"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-single-instance = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+aes-gcm = "0.10"
+argon2 = "0.5"
+sha1 = "0.10"
+sha2 = "0.10"
+hmac = "0.12"
+zeroize = "1"
+data-encoding = "2"
+rand = "0.8"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp", "webp", "ico"] }
+rqrr = "0.11"
+arboard = { version = "3", default-features = false, features = ["image-data"] }
+steamguard = "0.19.0"
+reqwest = { version = "0.12.28", default-features = false, features = ["blocking", "rustls-tls", "gzip"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-pemfile = "2"
+rcgen = { version = "0.13", default-features = false, features = ["crypto", "pem", "ring"] }
+base64 = "0.22"
+rsa = "0.9"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Diagnostics_Debug", "Win32_System_RemoteDesktop", "Win32_System_LibraryLoader", "Win32_Security_Cryptography", "Win32_System_Threading", "Win32_System_StationsAndDesktops"] }
+windows = { version = "0.62", features = ["Security_Credentials_UI"] }
+winreg = "0.56"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true

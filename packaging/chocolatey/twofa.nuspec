@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Chocolatey 包模板：发布时填写版本、校验和与下载地址。 -->
+<package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
+  <metadata>
+    <id>twofa-local</id>
+    <version>0.1.1</version>
+    <title>TwoFA 本地 2FA 验证器</title>
+    <authors>TwoFA</authors>
+    <projectUrl>https://github.com/kaynai1/twofa</projectUrl>
+    <license type="expression">MIT</license>
+    <description>本地运行的 TOTP / HOTP / Steam Guard 验证器，Argon2id + AES-256-GCM 加密保险库与实时加密备份。</description>
+    <tags>2fa totp hotp steam authenticator security</tags>
+  </metadata>
+</package>

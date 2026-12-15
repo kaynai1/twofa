@@ -1,0 +1,11 @@
+# cargo-deny 基础策略：只检查安全公告、禁用源与重复/通配依赖。
+[advisories]
+ignore = []
+
+[bans]
+multiple-versions = "warn"
+wildcards = "warn"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "warn"

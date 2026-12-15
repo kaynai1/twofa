@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TwoFA</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wallpaper" aria-hidden="true">
+  <span class="blob blob-a"></span>
+  <span class="blob blob-b"></span>
+  <span class="blob blob-c"></span>
+  <span class="noise"></span>
+</div>
+
+<div id="screen-loading" class="screen loading-screen">
+  <div class="loading-mark"><svg viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10v4"/></svg></div>
+  <div class="loading-text">正在打开保险库…</div>
+</div>
+
+<!-- 首次创建保险库 -->
+<section id="screen-setup" class="screen auth-screen hidden">
+  <aside class="auth-aside" data-tauri-drag-region>
+    <div class="brand">
+      <div class="logo"><svg viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10v4"/></svg></div>
+      <div class="brand-copy"><strong>TwoFA</strong><span>本地验证器</span></div>
+    </div>
+    <div class="auth-intro">
+      <h1>验证码只留在<br>你自己的电脑上。</h1>
+      <p class="muted">主密码加密存储，每次改动都会立即写入加密备份。电脑损坏或重装系统后，用备份文件就能在新电脑上恢复。</p>
+      <ul class="auth-facts">
+        <li>Argon2id + AES-256-GCM 加密</li>
+        <li>实时备份到本机、云盘或移动硬盘</li>
+        <li>支持二维码截图、otpauth 链接与手动录入</li>
+      </ul>
+    </div>
+    <div class="auth-foot">TwoFA 0.1.1 · 密钥只在本机加密保存，仅检查更新时访问 GitHub</div>
+  </aside>
+  <main class="auth-main">
+    <div class="win-chrome auth-win">
+      <button class="win-btn" data-win="minimize" title="最小化" aria-label="最小化"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+      <button class="win-btn" data-win="toggle" title="最大化" aria-label="最大化"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.6"/></svg></button>
+      <button class="win-btn win-close" data-win="close" title="关闭到托盘" aria-label="关闭到托盘"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="auth-card glass">
+      <div class="auth-card-head">
+        <h2>创建保险库</h2>
+        <p class="muted small">设置一个主密码，它无法找回，请务必牢记。</p>
+      </div>
+      <form id="setup-form" autocomplete="off">
+        <label class="field">主密码（至少 8 位）
+          <input id="setup-pw" type="password" placeholder="输入主密码" autocomplete="new-password">
+          <span class="pw-strength" id="setup-strength">密码强度：—</span>
+        </label>
+        <label class="field">确认主密码
+          <input id="setup-pw2" type="password" placeholder="再输入一次" autocomplete="new-password">
+        </label>
+        <label class="field">主密码提示语（可选，明文显示在解锁页）
+          <input id="setup-hint" type="text" placeholder="例如：大学时用的那句" maxlength="100" autocomplete="off">
+        </label>
+        <div class="field">
+          <span>额外备份目录（可选）</span>
+          <div class="path-picker">
+            <div class="path-value" id="setup-dir">未选择，仅备份到本机</div>
+            <button type="button" class="ghost small-btn" id="setup-pick-dir">选择…</button>
+          </div>
+          <p class="hint">建议选择 OneDrive 等云同步目录或移动硬盘，电脑损坏时靠它恢复。</p>
+        </div>
+        <div class="error hidden" id="setup-error"></div>
+        <button type="submit" class="primary wide" id="setup-submit">创建保险库</button>
+        <button type="button" class="link" id="setup-restore">已有备份？从备份文件恢复</button>
+      </form>
+    </div>
+  </main>
+</section>
+
+<!-- 解锁 -->
+<section id="screen-lock" class="screen auth-screen hidden">
+  <aside class="auth-aside" data-tauri-drag-region>
+    <div class="brand">
+      <div class="logo"><svg viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10v4"/></svg></div>
+      <div class="brand-copy"><strong>TwoFA</strong><span>本地验证器</span></div>
+    </div>
+    <div class="auth-intro">
+      <h1>保险库已锁定。</h1>
+      <p class="muted">输入主密码继续。动态码、密钥和备注只保存在这台电脑的加密文件里。</p>
+      <ul class="auth-facts">
+        <li>自动锁定后内存中的密钥会被清除</li>
+        <li>备份与保险库使用同一套加密格式</li>
+        <li>忘记主密码时只能从备份恢复</li>
+      </ul>
+    </div>
+    <div class="auth-foot" id="lock-meta">TwoFA 0.1.1</div>
+  </aside>
+  <main class="auth-main">
+    <div class="win-chrome auth-win">
+      <button class="win-btn" data-win="minimize" title="最小化" aria-label="最小化"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+      <button class="win-btn" data-win="toggle" title="最大化" aria-label="最大化"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.6"/></svg></button>
+      <button class="win-btn win-close" data-win="close" title="关闭到托盘" aria-label="关闭到托盘"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="auth-card glass">
+      <div class="auth-card-head">
+        <h2>解锁保险库</h2>
+        <p class="muted small">输入创建保险库时设置的主密码。</p>
+      </div>
+      <form id="unlock-form" autocomplete="off">
+        <label class="field">主密码
+          <input id="unlock-pw" type="password" placeholder="输入主密码" autocomplete="current-password">
+        </label>
+        <div class="error hidden" id="unlock-error"></div>
+        <button type="submit" class="primary wide" id="unlock-submit">解锁</button>
+        <button type="button" class="ghost wide hidden" id="unlock-hello">使用 Windows Hello 解锁</button>
+        <button type="button" class="link hidden" id="unlock-hint-btn">查看主密码提示</button>
+        <div class="hint-box hidden" id="unlock-hint"></div>
+        <button type="button" class="link hidden" id="unlock-recovery">使用一次性恢复密钥解锁</button>
+        <button type="button" class="link" id="unlock-restore">忘记主密码？从备份文件恢复</button>
+      </form>
+    </div>
+  </main>
+</section>
+
+<!-- 主界面 -->
+<section id="screen-main" class="screen app-shell hidden">
+  <aside class="sidebar">
+    <div class="sidebar-brand" data-tauri-drag-region>
+      <div class="logo"><svg viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10v4"/></svg></div>
+      <div class="brand-copy"><strong>TwoFA</strong></div>
+      <div class="side-brand-actions">
+        <button class="side-icon-btn" id="btn-back-home" title="返回验证码" aria-label="返回验证码">
+          <svg viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+        </button>
+        <button class="side-icon-btn" id="btn-collapse-sidebar" title="收起侧栏" aria-label="收起侧栏">
+          <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2.4"/><path d="M9.5 5v14"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <label class="side-search">
+      <input id="search" type="text" placeholder="搜索" autocomplete="off" aria-label="搜索账户">
+      <svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.3"/><path d="M15.4 15.4L20 20"/></svg>
+    </label>
+
+    <nav class="nav nav-top">
+      <button class="nav-item is-active" data-page="codes">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M15.8 8.2l-2.2 5.4-5.4 2.2 2.2-5.4z"/></svg>
+        <span>验证码</span>
+        <em id="nav-count">0</em>
+      </button>
+    </nav>
+
+    <div class="sidebar-middle">
+      <div class="side-section">
+        <div class="side-section-head">
+          <span>验证库</span>
+          <svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
+        </div>
+        <button class="side-vault-item" id="side-vault-item" type="button">
+          <span class="side-vault-cover"><svg viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10v4"/></svg></span>
+          <span class="side-vault-copy">
+            <strong>我的验证码</strong>
+            <small id="side-vault-sub">0 个账户</small>
+          </span>
+        </button>
+      </div>
+    </div>
+
+    <nav class="nav nav-bottom">
+      <button class="nav-item" data-page="backup">
+        <svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="13" rx="2"/><path d="M4 10h16M9 14h6"/></svg>
+        <span>备份与恢复</span>
+      </button>
+      <button class="nav-item" data-page="security">
+        <svg viewBox="0 0 24 24"><path d="M12 3l7 2.7v5.6c0 4.4-2.9 8.1-7 9.7-4.1-1.6-7-5.3-7-9.7V5.7z"/><path d="M9 12l2.2 2.2L15.5 10"/></svg>
+        <span>安全</span>
+      </button>
+      <button class="nav-item" data-page="about">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.2M12 7.8v.2"/></svg>
+        <span>关于</span>
+      </button>
+    </nav>
+
+    <div class="sidebar-foot">
+      <div class="side-profile">
+        <div class="side-avatar"><svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5"/></svg></div>
+        <div class="side-profile-copy">
+          <strong id="side-backup-status">本地加密</strong>
+          <span id="side-backup-sub">—</span>
+        </div>
+        <button class="side-lock-icon" id="btn-lock" title="锁定保险库" aria-label="锁定保险库">
+          <svg viewBox="0 0 24 24"><path d="M12 3v8M8.2 6.2a7 7 0 1 0 7.6 0"/></svg>
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <main class="app-main">
+    <header class="topbar" data-tauri-drag-region>
+      <div class="topbar-main">
+        <button class="side-reveal" id="btn-reveal-sidebar" title="展开侧栏" aria-label="展开侧栏">
+          <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2.4"/><path d="M9.5 5v14"/></svg>
+        </button>
+        <div class="hero-head" id="hero-head">
+          <div class="hero-date" id="today-date">—</div>
+          <h1 class="hero-greeting"><span id="greeting-main">你好</span><span class="greeting-tail">，欢迎回来</span></h1>
+        </div>
+        <div class="topbar-titles hidden" id="page-heading">
+          <h1 id="page-title">验证码</h1>
+          <span class="topbar-sub" id="page-sub">—</span>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button class="icon-btn" id="btn-theme" title="切换主题" aria-label="切换主题"></button>
+        <div class="win-chrome">
+          <button class="win-btn" data-win="minimize" title="最小化" aria-label="最小化"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+          <button class="win-btn" data-win="toggle" title="最大化" aria-label="最大化"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.6"/></svg></button>
+          <button class="win-btn win-close" data-win="close" title="关闭到托盘" aria-label="关闭到托盘"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        </div>
+      </div>
+    </header>
+
+    <div class="page-shell">
+      <section class="page page-codes" id="page-codes">
+        <div class="codes-toolbar">
+          <div class="codes-heading">
+            <h2>我的验证码</h2>
+            <span id="codes-count-label">0 个账户</span>
+          </div>
+          <button class="primary" id="btn-add">
+            <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+            添加账户
+          </button>
+        </div>
+
+        <div class="filter-bar" id="smart-groups"></div>
+
+        <div class="list-head" id="list-head">
+          <span class="h-account">账户</span>
+          <span>动态码</span>
+          <span>剩余</span>
+          <span>操作</span>
+        </div>
+        <div id="list" class="list"></div>
+
+        <div id="empty" class="empty hidden">
+          <div class="empty-icon">
+            <svg viewBox="0 0 24 24"><circle cx="8.5" cy="8.5" r="3.2"/><path d="M11.7 11.7L20 20M16 16l2-2M18.5 18.5l2-2"/></svg>
+          </div>
+          <h3>还没有账户</h3>
+          <p class="muted small">首次使用向导：从截图 / 二维码 / 链接 / Aegis、2FAS、Bitwarden、CSV 导入，或手动添加第一个两步验证账户。</p>
+          <div class="empty-actions">
+            <button class="ghost" id="btn-clip">从剪贴板读取二维码</button>
+            <button class="ghost" id="btn-empty-batch">批量导入 / 粘贴链接</button>
+            <button class="ghost" id="btn-empty-add">手动添加</button>
+            <button class="ghost" id="btn-empty-restore">从备份文件恢复</button>
+          </div>
+          <p class="muted small empty-tip">支持 HOTP、Steam Guard、Aegis / 2FAS / Bitwarden JSON、CSV、Google 迁移二维码；也可以直接把二维码图片或备份文件拖进窗口。</p>
+        </div>
+      </section>
+
+      <section class="page hidden" id="page-backup"></section>
+      <section class="page hidden" id="page-security"></section>
+      <section class="page hidden" id="page-about"></section>
+    </div>
+
+    <footer class="statusbar">
+      <div class="status-left"><i class="dot ok"></i><span id="backup-status">—</span></div>
+      <span class="status-right" id="app-version">TwoFA</span>
+    </footer>
+  </main>
+</section>
+
+<div id="modal-root"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<div id="clip-indicator" class="clip-indicator hidden" aria-live="polite"></div>
+<div id="ctx-menu" class="ctx-menu hidden" role="menu"></div>
+
+<div id="drop-overlay" class="drop-overlay hidden">
+  <div class="drop-box">
+    <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+    <strong>松开即可导入</strong>
+    <span>支持二维码图片、.2fa 备份、JSON / CSV / TXT</span>
+  </div>
+</div>
+<script src="vendor/qrcode.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
