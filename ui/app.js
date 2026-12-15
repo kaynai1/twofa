@@ -5441,7 +5441,7 @@ function showUpdateDialog(res) {
      <div class="modal-body">
        <p class="muted small">当前版本 ${esc(res.current)}，最新版本 <b>${esc(res.latest)}</b>。</p>
        ${notes ? `<div class="update-notes">${esc(notes.slice(0, 1200))}</div>` : ''}
-       <p class="muted small" id="update-status">安装包来自 GitHub Releases，下载后会校验 SHA256。</p>
+       <p class="muted small" id="update-status">下载后会校验安装包 SHA256；也可以先「以后再说」。</p>
      </div>
      <div class="modal-foot">
        <button type="button" class="ghost" data-act="skip">跳过这个版本</button>
